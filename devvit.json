@@ -1,6 +1,6 @@
 {
   "$schema": "https://developers.reddit.com/schema/config-file.v1.json",
-  "name": "higher-or-lower",
+  "name": "sub-higher-lower",
   "post": {
     "dir": "dist/client",
     "entrypoints": {
@@ -218,6 +218,6 @@
     "build": "vite build"
   },
   "dev": {
-    "subreddit": "higher_or_lower_dev"
+    "subreddit": "sub_higher_lower_dev"
   }
 }

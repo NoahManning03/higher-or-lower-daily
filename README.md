@@ -1,10 +1,8 @@
 # Higher or Lower
 
-**Devvit app name:** `higher-or-lower`
+**Devvit app name:** `sub-higher-lower`
 
 Higher or Lower is a daily game for any Reddit community. After a moderator installs it, nothing else is required. A moderator creates one post, and everyone in the community plays the same ten guesses against that community's own top posts. There is no AI and no request to a server outside Reddit.
-
-If the name `higher-or-lower` is already taken at upload time, the fallback slugs are `sub-higher-lower` and `upvote-duel`. This repository has not been uploaded or published.
 
 ## How a round works
 
@@ -112,11 +110,16 @@ npm run build
 npx devvit playtest        # uses the dev subreddit in devvit.json
 ```
 
-`npm run upload` and `npm run publish` exist for a later release. Do not run them as part of review unless you mean to submit the app. This change was type-checked, tested, and built locally only.
+Upload a private version, then submit it for public App Directory review:
+
+```bash
+npx devvit upload
+npx devvit publish --public
+```
 
 ## For reviewers
 
-- App name: `higher-or-lower`
+- App name: `sub-higher-lower` (display name: Higher or Lower)
 - Server entry: `src/index.ts`, built to `dist/server/index.cjs`
 - Post web view: `src/client/`, built to `dist/client`. No remote fonts, scripts, or CSS
 - Config: `devvit.json`
