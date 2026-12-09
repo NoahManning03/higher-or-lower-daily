@@ -8,7 +8,7 @@ Higher or Lower is a daily game for any Reddit community. After a moderator inst
 
 The daily set is 11 posts. The first is the starting card, shown with the score Reddit returned. Each of the next 10 is a guess: the player sees that post's title, and a thumbnail when Reddit provided one, and chooses Higher or Lower. The score is out of 10.
 
-The set is chosen once per community per UTC date and stored, so later votes do not change the puzzle and two players cannot get different posts. A player gets one run. Leaving halfway saves the round they are on. Finishing updates a streak when they also finished yesterday (UTC). The recap on screen lists the posts. The block they can copy does not include titles or the community's scores.
+The set is chosen once per community per UTC date and stored, so later votes do not change the puzzle and two players cannot get different posts. A player gets one run. Leaving halfway saves the round they are on. Finishing updates a streak when they also finished yesterday (UTC). The recap opens from the feed card and lists the posts. The block they can copy does not include titles or the community's scores.
 
 If the community does not have 11 eligible posts with different scores in the month, the year, or all time, the post says so instead of showing an empty game.
 
@@ -85,7 +85,7 @@ These are the limits hit while building against Devvit 0.15.7. They are why the 
 
 9. **Sticky slots.** `post.sticky()` with no position uses the bottom-most free slot. Slots 1 and 2 are the community pins. Slots 3 and 4 are profile pins. If both community slots are full, sticky throws and the post remains.
 
-10. **Inline height.** `styles.height` must be from 72 to 512 pixels. This post uses 360 so the feed card stays under the tall maximum and the two titles, the score, and the Higher and Lower buttons fit. The card scrolls if the recap is taller. Reddit ignores that height when the post is expanded.
+10. **Inline height.** `styles.height` must be from 72 to 512 pixels. The default entry uses 360 so the feed card stays under the tall maximum. That card does not scroll. Post titles are clamped to two lines, and the recap, the posts-and-scores list, and the leaderboard open in the `expanded` entry. Reddit ignores the inline height when an entry is expanded. The expanded entry uses the tall height and may scroll.
 
 11. **Scheduler resolution.** The daily job is a five-field cron at minute 0 of the chosen UTC hour. Moderators pick an hour, not a minute.
 
@@ -110,6 +110,8 @@ npm run build
 npx devvit playtest        # uses the dev subreddit in devvit.json
 ```
 
+`npm run type-check` checks the server with the default TypeScript config and the post with `tsconfig.client.json`. The client config sets the `browser` condition so `@devvit/web/client` resolves to the web-view build.
+
 Upload a private version, then submit it for public App Directory review:
 
 ```bash
@@ -117,14 +119,19 @@ npx devvit upload
 npx devvit publish --public
 ```
 
+## Changes for review
+
+The inline scroll trap from the v0.0.2 review is fixed. The default entry fits in the 360px inline height and no longer scrolls inside the post: `src/client/styles.css` sets `overflow: visible` on the inline card, and the only `overflow: auto` is on the expanded entry. The recap, the posts-and-scores list, and the leaderboard moved to expanded mode. On a finished game the card shows one line, such as "You scored 7/10 · Streak 3", and a **See recap & leaderboard** button. That button calls `requestExpandedMode` from the click handler and opens the `expanded` entry. Loading, playing (including the correct or not-quite banner), the empty "not enough posts" state, and errors stay inside the inline height as well.
+
 ## For reviewers
 
 - App name: `sub-higher-lower` (display name: Higher or Lower)
 - Server entry: `src/index.ts`, built to `dist/server/index.cjs`
-- Post web view: `src/client/`, built to `dist/client`. No remote fonts, scripts, or CSS
+- Post web view: `src/client/`, built to `dist/client`. `index.html` is the inline `default` entry and `expanded.html` is the `expanded` entry. No remote fonts, scripts, or CSS
+- **Inline and expanded.** The feed uses the `default` entry at 360px. It shows the title, the score, one meta line, and the two posts with Higher and Lower while the game is in progress. It does not set `overflow: auto` or `overflow: scroll` on `html`, `body`, or `main`, and it does not use `touch-action: none` or `overscroll-behavior: none`. When the game is over, **See recap & leaderboard** calls `requestExpandedMode` for the `expanded` entry. While a game is in progress, **Leaderboard** opens that same entry. The empty state uses **See details** for the full moderator note. The expanded view may scroll. It shows the game when it is not finished, the recap and copy button, the posts-and-scores list, and the leaderboard.
 - Config: `devvit.json`
-- **Needs real posts to play.** The game needs a community with at least 11 SFW posts that have different scores. A brand-new or empty test subreddit shows the friendly empty state ("0 posts qualified, and the game needs 11 with different scores…") by design. That was confirmed live on the test sub. We did not create filler posts or votes to force a game.
-- **Gameplay tests.** `src/runtime/gameplay.e2e.test.ts` drives the same functions `/api/state` and `/api/guess` call (`currentView`, `guessView`) against an in-memory Redis and a fake Reddit client with 15 posts. It checks a full 10-guess run and its score, that the unrevealed score is not sent early, that a second play the same day is refused, that the streak grows across consecutive dates and resets after a gap, that the leaderboard ranks by points then earlier finish, that logged-out viewers cannot save guesses, and auto-widen (month to year to all time, the empty state when all time is short, and identical picks for the same date). Pure tests for selection, scoring, streaks, boards and settings are in `src/game/*.test.ts`.
+- **Needs real posts to play.** The game needs a community with at least 11 SFW posts that have different scores. A brand-new or empty test subreddit shows a short inline note ("Not enough posts for today’s puzzle.") and **See details** opens the full explanation ("0 posts qualified, and the game needs 11 with different scores…") in expanded mode. That empty state is by design. It was confirmed live on the test sub. We did not create filler posts or votes to force a game.
+- **Gameplay tests.** `src/runtime/gameplay.e2e.test.ts` drives the same functions `/api/state` and `/api/guess` call (`currentView`, `guessView`) against an in-memory Redis and a fake Reddit client with 15 posts. It checks a full 10-guess run and its score, that the unrevealed score is not sent early, that a second play the same day is refused, that the streak grows across consecutive dates and resets after a gap, that the leaderboard ranks by points then earlier finish, that logged-out viewers cannot save guesses, and auto-widen (month to year to all time, the empty state when all time is short, and identical picks for the same date). Pure tests for selection, scoring, streaks, boards, settings, and what the inline card hides are in `src/game/*.test.ts`.
 - No HTTP allow-list, no external requests, no payments, no AI or language model
 - Redis: `puzzle:{date}` (the daily set), `play:{date}:{userId}` (that player's score), `streak:{userId}`, `board:{date}` (the same scores, for the top five), `post:{date}` (the post id). Daily keys expire after 30 days. Locks and a 10-minute "not enough posts" marker are the only other keys
 - The app does not remove, approve, ban, vote, or comment

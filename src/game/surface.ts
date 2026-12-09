@@ -1,0 +1,107 @@
+import { formatScore } from './score.ts';
+import type { GameView } from './view.ts';
+
+/** Key in devvit.json `post.entrypoints` for the recap and leaderboard. */
+export const EXPANDED_ENTRY = 'expanded';
+
+export type SurfaceMode = 'inline' | 'expanded';
+
+export type SurfaceBanner = {
+  tone: 'good' | 'bad';
+  text: string;
+};
+
+/**
+ * What one mode of the post renders. The inline card has to fit in 360px
+ * with no internal scrolling, so the recap, round list, and leaderboard
+ * stay behind an expanded-mode button.
+ */
+export type Surface = {
+  mode: SurfaceMode;
+  scoreLabel: string;
+  /** Community and streak. The client adds the live countdown beside this. */
+  meta: string;
+  banner: SurfaceBanner | null;
+  notice: string;
+  showCards: boolean;
+  showQuestion: boolean;
+  progressLine: string;
+  showGuessButtons: boolean;
+  resultLine: string;
+  showRecap: boolean;
+  showRounds: boolean;
+  showLeaderboard: boolean;
+  leaderboardNote: string;
+  /** Empty when this mode has no button that opens the expanded entry. */
+  expandLabel: string;
+  showRefresh: boolean;
+};
+
+const INLINE_UNAVAILABLE = 'Not enough posts for today’s puzzle.';
+
+export function surfaceFor(view: GameView, mode: SurfaceMode): Surface {
+  const playing = view.status === 'ready' && view.anchor !== null && view.challenge !== null;
+  const finished = view.status === 'done' || view.recap !== '';
+  const hasBoard = view.leaderboard.length > 0 || view.yourPlace !== null;
+  const inline = mode === 'inline';
+
+  return {
+    mode,
+    scoreLabel: view.status === 'ready' || view.status === 'done' ? `${view.points}/${view.total}` : view.date,
+    meta: metaLine(view, mode),
+    banner: bannerFor(view),
+    notice: inline ? inlineNotice(view, finished) : view.message,
+    showCards: playing,
+    showQuestion: playing && !inline,
+    progressLine: playing && view.results.length > 0 ? marks(view.results) : '',
+    showGuessButtons: playing,
+    resultLine: finished && inline ? resultLine(view) : '',
+    showRecap: !inline && view.recap !== '',
+    showRounds: !inline && view.rounds.length > 0,
+    showLeaderboard: !inline && hasBoard,
+    leaderboardNote: !inline && playing && !hasBoard ? 'Today’s leaderboard appears after you finish.' : '',
+    expandLabel: inline ? expandLabel(view, playing, finished, hasBoard) : '',
+    showRefresh: view.status === 'error' || view.status === 'unavailable',
+  };
+}
+
+function metaLine(view: GameView, mode: SurfaceMode): string {
+  const where = view.subreddit ? `r/${view.subreddit}` : 'This community';
+  const streak = view.streak > 0 ? `Streak ${view.streak}` : 'No streak yet';
+  if (mode === 'inline') return `${streak} · ${where}`;
+  return `${where} · ${view.date} · ${streak}`;
+}
+
+function inlineNotice(view: GameView, finished: boolean): string {
+  if (finished) return '';
+  if (view.status === 'unavailable') return INLINE_UNAVAILABLE;
+  return view.message;
+}
+
+function expandLabel(view: GameView, playing: boolean, finished: boolean, hasBoard: boolean): string {
+  if (finished) return 'See recap & leaderboard';
+  if (playing) return 'Leaderboard';
+  if (view.status === 'unavailable') return 'See details';
+  if (hasBoard) return 'See leaderboard';
+  return '';
+}
+
+function resultLine(view: GameView): string {
+  const streak = view.streak > 0 ? `Streak ${view.streak}` : 'No streak yet';
+  return `You scored ${view.points}/${view.total} · ${streak}`;
+}
+
+function marks(results: GameView['results']): string {
+  const right = results.filter((result) => result === 'correct').length;
+  return `${results.map((result) => (result === 'correct' ? '✓' : '✗')).join(' ')} · ${right} right`;
+}
+
+function bannerFor(view: GameView): SurfaceBanner | null {
+  if (view.lastCorrect === null || view.revealedScore === null) return null;
+  return {
+    tone: view.lastCorrect ? 'good' : 'bad',
+    text: view.lastCorrect
+      ? `Correct. The score was ${formatScore(view.revealedScore)}.`
+      : `Not quite. The score was ${formatScore(view.revealedScore)}.`,
+  };
+}

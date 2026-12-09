@@ -1,14 +1,45 @@
+import { addWebViewModeListener, getWebViewMode, requestExpandedMode } from '@devvit/web/client';
 import './styles.css';
 import { safeThumbnail } from '../game/select.ts';
 import { formatScore } from '../game/score.ts';
+import { EXPANDED_ENTRY, surfaceFor, type Surface, type SurfaceMode } from '../game/surface.ts';
 import { formatCountdown } from '../game/time.ts';
 import { isGameView, type GameView, type PublicCard } from '../game/view.ts';
 
 const root = required('#app');
 let timer = 0;
 let busy = false;
+let mode: SurfaceMode = readMode();
+let latest: GameView | null = null;
 
+applyMode(mode);
+addWebViewModeListener(() => followHostMode());
+window.addEventListener('focus', () => followHostMode());
 void load();
+
+function readMode(): SurfaceMode {
+  // The expanded entry is only opened from requestExpandedMode. The feed
+  // entry follows the host, including when Reddit itself expands that post.
+  if (document.documentElement.dataset.entry === 'expanded') return 'expanded';
+  try {
+    return getWebViewMode() === 'expanded' ? 'expanded' : 'inline';
+  } catch {
+    return 'inline';
+  }
+}
+
+function applyMode(next: SurfaceMode): void {
+  mode = next;
+  document.documentElement.classList.toggle('mode-inline', next === 'inline');
+  document.documentElement.classList.toggle('mode-expanded', next === 'expanded');
+}
+
+function followHostMode(): void {
+  const next = readMode();
+  if (next === mode) return;
+  applyMode(next);
+  if (latest) render(latest, false);
+}
 
 async function load(): Promise<void> {
   renderMessage('Loading today’s puzzle…');
@@ -35,6 +66,14 @@ async function guess(choice: 'higher' | 'lower'): Promise<void> {
   }
 }
 
+function openExpanded(event: MouseEvent): void {
+  try {
+    requestExpandedMode(event, EXPANDED_ENTRY, { title: 'Higher or Lower' });
+  } catch (error) {
+    console.error('Could not open the full view', error);
+  }
+}
+
 async function postJson(path: string, body: unknown): Promise<GameView> {
   const response = await fetch(path, {
     method: 'POST',
@@ -48,52 +87,45 @@ async function postJson(path: string, body: unknown): Promise<GameView> {
 
 function render(view: GameView, announce: boolean): void {
   window.clearInterval(timer);
+  latest = view;
+  const surface = surfaceFor(view, mode);
   root.replaceChildren();
+
   const header = document.createElement('div');
   header.className = 'row';
   const title = document.createElement('h1');
   title.textContent = 'Higher or Lower';
   const score = document.createElement('p');
-  score.textContent = view.status === 'ready' || view.status === 'done' ? `${view.points}/${view.total}` : view.date;
+  score.className = 'points';
+  score.textContent = surface.scoreLabel;
   header.append(title, score);
   root.append(header);
+  appendMeta(surface, view);
 
-  const meta = document.createElement('p');
-  meta.className = 'muted';
-  const countdown = document.createElement('span');
-  meta.append(document.createTextNode(metaLine(view)), document.createTextNode(' · '), countdown);
-  root.append(meta);
-  const started = Date.now();
-  const paintCountdown = (): void => {
-    countdown.textContent = `Next puzzle ${formatCountdown(Math.max(0, view.countdownMs - (Date.now() - started)))}`;
-  };
-  paintCountdown();
-  timer = window.setInterval(paintCountdown, 1000);
-
-  if (view.message) {
-    const message = paragraph(view.message);
-    root.append(message);
-  }
-
-  if (view.lastCorrect !== null && view.revealedScore !== null) {
-    const banner = paragraph(
-      view.lastCorrect
-        ? `Correct. The score was ${formatScore(view.revealedScore)}.`
-        : `Not quite. The score was ${formatScore(view.revealedScore)}.`,
-    );
-    banner.className = view.lastCorrect ? 'banner good' : 'banner bad';
+  if (surface.banner) {
+    const banner = paragraph(surface.banner.text);
+    banner.className = surface.banner.tone === 'good' ? 'banner good' : 'banner bad';
     banner.tabIndex = -1;
     root.append(banner);
-    if (announce) banner.focus();
+    if (announce) banner.focus({ preventScroll: true });
   }
 
-  if (view.status === 'ready' && view.anchor && view.challenge) {
+  if (surface.notice) root.append(paragraph(surface.notice, 'notice'));
+  if (surface.resultLine) root.append(paragraph(surface.resultLine, 'result'));
+
+  if (surface.showCards && view.anchor && view.challenge) {
     root.append(card('Current', view.anchor, true));
     root.append(card('Next', view.challenge, false));
-    const question = paragraph('Does the next post have a higher or lower score?');
-    question.className = 'muted';
+  }
+
+  if (surface.showQuestion) {
+    const question = paragraph('Does the next post have a higher or lower score?', 'muted');
     root.append(question);
-    if (view.results.length > 0) root.append(paragraph(resultLine(view.results)));
+  }
+
+  if (surface.progressLine) root.append(paragraph(surface.progressLine, 'marks muted'));
+
+  if (surface.showGuessButtons) {
     const actions = document.createElement('div');
     actions.className = 'actions';
     actions.append(
@@ -103,60 +135,76 @@ function render(view: GameView, announce: boolean): void {
     root.append(actions);
   }
 
-  if (view.recap) {
+  if (surface.showRecap && view.recap) {
     const block = document.createElement('pre');
     block.textContent = view.recap;
     root.append(block);
     root.append(button('Copy result', () => void copyResult(view.recap), 'secondary'));
   }
 
-  if (view.rounds.length > 0) {
-    const details = document.createElement('details');
-    const summary = document.createElement('summary');
-    summary.textContent = 'Posts and scores';
-    details.append(summary);
+  if (surface.showRounds) root.append(rounds(view));
+  if (surface.leaderboardNote) root.append(paragraph(surface.leaderboardNote, 'muted'));
+  if (surface.showLeaderboard) root.append(leaderboard(view));
+
+  if (surface.expandLabel) {
+    const node = button(surface.expandLabel, openExpanded, surface.showGuessButtons ? 'secondary' : undefined);
+    node.classList.add('wide');
+    root.append(node);
+  }
+
+  if (surface.showRefresh) root.append(button('Refresh', () => void load(), 'secondary'));
+}
+
+function appendMeta(surface: Surface, view: GameView): void {
+  const meta = document.createElement('p');
+  meta.className = 'meta muted';
+  const countdown = document.createElement('span');
+  if (surface.mode === 'inline') {
+    meta.append(countdown, document.createTextNode(` · ${surface.meta}`));
+  } else {
+    meta.append(document.createTextNode(`${surface.meta} · Next puzzle `), countdown);
+  }
+  root.append(meta);
+  const started = Date.now();
+  const paint = (): void => {
+    countdown.textContent = formatCountdown(Math.max(0, view.countdownMs - (Date.now() - started)));
+  };
+  paint();
+  timer = window.setInterval(paint, 1000);
+}
+
+function rounds(view: GameView): HTMLElement {
+  const details = document.createElement('details');
+  const summary = document.createElement('summary');
+  summary.textContent = 'Posts and scores';
+  details.append(summary);
+  const list = document.createElement('ol');
+  for (const round of view.rounds) {
+    const item = document.createElement('li');
+    const mark = round.result === 'correct' ? 'Right' : 'Wrong';
+    item.textContent = `${mark}. ${round.anchorTitle} (${formatScore(round.anchorScore)}) vs ${round.nextTitle} (${formatScore(round.nextScore)})`;
+    list.append(item);
+  }
+  details.append(list);
+  return details;
+}
+
+function leaderboard(view: GameView): HTMLElement {
+  const block = document.createElement('div');
+  const heading = paragraph('Today', 'muted');
+  block.append(heading);
+  if (view.yourPlace !== null) block.append(paragraph(`Your place: ${view.yourPlace}`));
+  if (view.leaderboard.length > 0) {
     const list = document.createElement('ol');
-    for (const round of view.rounds) {
+    for (const row of view.leaderboard) {
       const item = document.createElement('li');
-      const mark = round.result === 'correct' ? 'Right' : 'Wrong';
-      item.textContent = `${mark}. ${round.anchorTitle} (${formatScore(round.anchorScore)}) vs ${round.nextTitle} (${formatScore(round.nextScore)})`;
+      item.textContent = `${row.label} · ${row.points}/${view.total}`;
+      if (row.you) item.className = 'you';
       list.append(item);
     }
-    details.append(list);
-    root.append(details);
+    block.append(list);
   }
-
-  if (view.leaderboard.length > 0 || view.yourPlace !== null) {
-    const heading = paragraph('Today');
-    heading.className = 'muted';
-    root.append(heading);
-    if (view.yourPlace !== null) root.append(paragraph(`Your place: ${view.yourPlace}`));
-    if (view.leaderboard.length > 0) {
-      const list = document.createElement('ol');
-      for (const row of view.leaderboard) {
-        const item = document.createElement('li');
-        item.textContent = `${row.label} · ${row.points}/${view.total}`;
-        if (row.you) item.className = 'you';
-        list.append(item);
-      }
-      root.append(list);
-    }
-  }
-
-  if (view.status === 'error' || view.status === 'unavailable') {
-    root.append(button('Refresh', () => void load(), 'secondary'));
-  }
-}
-
-function metaLine(view: GameView): string {
-  const where = view.subreddit ? `r/${view.subreddit}` : 'This community';
-  const streak = view.streak > 0 ? `Streak ${view.streak}` : 'No streak yet';
-  return `${where} · ${view.date} · ${streak}`;
-}
-
-function resultLine(results: GameView['results']): string {
-  const right = results.filter((result) => result === 'correct').length;
-  return `${results.map((result) => (result === 'correct' ? '✓' : '✗')).join(' ')} · ${right} right`;
+  return block;
 }
 
 function card(label: string, post: PublicCard, showScore: boolean): HTMLElement {
@@ -172,10 +220,9 @@ function card(label: string, post: PublicCard, showScore: boolean): HTMLElement 
     section.append(image);
   }
   const text = document.createElement('div');
-  const name = paragraph(post.title);
-  name.className = 'title';
-  const score = paragraph(showScore && post.score !== null ? formatScore(post.score) : 'Hidden');
-  score.className = 'score';
+  const name = paragraph(post.title, 'title');
+  const scoreText = showScore && post.score !== null ? formatScore(post.score) : 'Hidden';
+  const score = paragraph(`${label} · ${scoreText}`, 'score');
   text.append(name, score);
   section.append(text);
   return section;
@@ -194,13 +241,14 @@ function renderMessage(text: string): void {
   root.replaceChildren(paragraph(text));
 }
 
-function paragraph(text: string): HTMLParagraphElement {
+function paragraph(text: string, className?: string): HTMLParagraphElement {
   const node = document.createElement('p');
   node.textContent = text;
+  if (className) node.className = className;
   return node;
 }
 
-function button(label: string, onClick: () => void, kind?: 'secondary'): HTMLButtonElement {
+function button(label: string, onClick: (event: MouseEvent) => void, kind?: 'secondary'): HTMLButtonElement {
   const node = document.createElement('button');
   node.type = 'button';
   node.textContent = label;

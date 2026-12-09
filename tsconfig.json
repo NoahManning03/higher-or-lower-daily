@@ -23,5 +23,6 @@
     "target": "ES2022",
     "noEmit": true
   },
-  "include": ["src/**/*.ts", "vite.config.ts"]
+  "include": ["src/**/*.ts", "vite.config.ts"],
+  "exclude": ["src/client"]
 }

@@ -11,7 +11,7 @@
     "login": "devvit login",
     "test": "npm run test:unit",
     "test:unit": "node --experimental-strip-types --experimental-test-module-mocks --no-warnings=ExperimentalWarning --test \"src/**/*.test.ts\"",
-    "type-check": "tsc --noEmit",
+    "type-check": "tsc --noEmit && tsc --noEmit -p tsconfig.client.json",
     "upload": "npm run type-check && npm run test && devvit upload",
     "publish": "npm run type-check && npm run test && devvit publish --public"
   },

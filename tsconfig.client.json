@@ -1,0 +1,9 @@
+{
+  // @devvit/web/client types resolve only with the browser export condition.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "customConditions": ["browser"]
+  },
+  "include": ["src/client/**/*.ts", "src/client/**/*.d.ts", "src/game/**/*.ts"],
+  "exclude": []
+}
