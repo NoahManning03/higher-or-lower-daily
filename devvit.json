@@ -12,6 +12,14 @@
           "backgroundColor": "#FFFFFFFF",
           "backgroundColorDark": "#1A1A1BFF"
         }
+      },
+      "expanded": {
+        "entry": "expanded.html",
+        "height": "tall",
+        "styles": {
+          "backgroundColor": "#FFFFFFFF",
+          "backgroundColorDark": "#1A1A1BFF"
+        }
       }
     }
   },
