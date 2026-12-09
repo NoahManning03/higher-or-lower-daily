@@ -1,9 +1,9 @@
 import type { Post } from '@devvit/reddit';
 import { context, reddit, redis } from '@devvit/web/server';
 import { parseJson, parsePuzzle } from '../game/persist.ts';
-import { selectDailySet, type Candidate, type Puzzle } from '../game/select.ts';
+import { selectDailySet, type Candidate, type Puzzle, type SelectResult } from '../game/select.ts';
 import { settingsFingerprint, type GameSettings } from '../game/settings.ts';
-import { MISS_TTL_SECONDS, RETENTION_SECONDS } from '../game/time.ts';
+import { MISS_TTL_SECONDS, RETENTION_SECONDS, widenWindows, type LookbackWindow } from '../game/time.ts';
 import { KEYS } from './keys.ts';
 import { readSettings } from './settings.ts';
 
@@ -41,14 +41,14 @@ function mapCandidate(post: Post): Candidate | null {
 
 /**
  * Reddit's top listing is a ranked slice, not every post in the window.
- * `timeframe` is only `month` or `year`. The pure selector then drops posts
- * outside a rolling 30- or 365-day window. Cap the read at 200 so a menu
+ * `timeframe` is `month`, `year`, or `all` (all is only used when widening). The pure selector then drops posts
+ * outside a rolling 30- or 365-day window, or applies no age limit for `all`. Cap the read at 200 so a menu
  * action or the first open stays bounded.
  */
-async function loadCandidates(subreddit: string, settings: GameSettings): Promise<Candidate[]> {
+async function loadCandidates(subreddit: string, timeframe: LookbackWindow): Promise<Candidate[]> {
   const listing = reddit.getTopPosts({
     subredditName: subreddit,
-    timeframe: settings.lookback,
+    timeframe,
     limit: LISTING_LIMIT,
     pageSize: LISTING_PAGE,
   });
@@ -79,24 +79,40 @@ export async function loadPuzzle(date: string, nowMs: number, settings?: GameSet
     }
   }
 
-  let candidates: Candidate[];
-  try {
-    candidates = await loadCandidates(subreddit, gameSettings);
-  } catch (error) {
-    console.error('Could not list top posts', error instanceof Error ? error.message : 'unknown');
-    return { ok: false, reason: 'fetch' };
+  /**
+   * Auto-widen: try the configured window, then each wider one (month, year,
+   * all time) and keep the first that yields a full set. Selection is the same
+   * deterministic seeded shuffle at every step, so the same candidates always
+   * give the same posts. The stored set is never rebuilt once it exists.
+   */
+  let selected: SelectResult | null = null;
+  let bestEligible = 0;
+  for (const window of widenWindows(gameSettings.lookback)) {
+    let candidates: Candidate[];
+    try {
+      candidates = await loadCandidates(subreddit, window);
+    } catch (error) {
+      console.error('Could not list top posts', error instanceof Error ? error.message : 'unknown');
+      return { ok: false, reason: 'fetch' };
+    }
+    const attempt = selectDailySet({
+      subreddit,
+      date,
+      nowMs,
+      lookback: window,
+      minScore: gameSettings.minScore,
+      excludeFlairs: gameSettings.excludeFlairs,
+      candidates,
+      appAuthors: [context.appName, context.appSlug, 'higher-or-lower', 'sub-higher-lower'],
+    });
+    if (attempt.ok) {
+      selected = attempt;
+      break;
+    }
+    bestEligible = Math.max(bestEligible, attempt.eligible);
+    selected = { ok: false, reason: 'not-enough', eligible: bestEligible };
   }
-
-  const selected = selectDailySet({
-    subreddit,
-    date,
-    nowMs,
-    lookback: gameSettings.lookback,
-    minScore: gameSettings.minScore,
-    excludeFlairs: gameSettings.excludeFlairs,
-    candidates,
-    appAuthors: [context.appName, context.appSlug, 'higher-or-lower'],
-  });
+  if (!selected) return { ok: false, reason: 'fetch' };
 
   if (!selected.ok) {
     try {

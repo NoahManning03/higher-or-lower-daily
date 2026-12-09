@@ -1,0 +1,481 @@
+import assert from 'node:assert/strict';
+import { before, beforeEach, describe, it, mock } from 'node:test';
+import type { Guess } from '../game/score.ts';
+import type { Puzzle } from '../game/select.ts';
+import type { GameView } from '../game/view.ts';
+
+/**
+ * End-to-end-ish gameplay test.
+ *
+ * `/api/state` calls `currentView` and `/api/guess` calls `guessView`. Both run
+ * here against an in-memory Redis and a fake Reddit client that serves a fixed
+ * set of posts. Nothing touches the network, Reddit, or a real subreddit.
+ */
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const DAY1 = Date.UTC(2026, 11, 9, 15, 0, 0);
+const DAY2 = DAY1 + DAY_MS;
+const DAY4 = DAY1 + 3 * DAY_MS;
+
+type FakePost = {
+  id: string;
+  title: string;
+  score: number;
+  permalink: string;
+  createdAt: Date;
+  nsfw: boolean;
+  removed: boolean;
+  spam: boolean;
+  quarantined: boolean;
+  spoiler: boolean;
+  authorName: string;
+  flair: { text: string } | undefined;
+  thumbnail: { url: string } | undefined;
+};
+
+function fakePost(id: string, score: number, ageDays: number, overrides: Partial<FakePost> = {}): FakePost {
+  return {
+    id: `t3_${id}`,
+    title: `Post ${id}`,
+    score,
+    permalink: `/r/ExampleSub/comments/${id}/post_${id}/`,
+    createdAt: new Date(DAY1 - ageDays * DAY_MS),
+    nsfw: false,
+    removed: false,
+    spam: false,
+    quarantined: false,
+    spoiler: false,
+    authorName: 'someone',
+    flair: undefined,
+    thumbnail: { url: `https://i.redd.it/${id}.png` },
+    ...overrides,
+  };
+}
+
+/** 15 SFW posts with distinct scores, plus decoys the game must skip. */
+function communityPosts(): FakePost[] {
+  const posts: FakePost[] = [];
+  for (let index = 0; index < 15; index++) {
+    posts.push(fakePost(`p${String(index).padStart(2, '0')}`, (index + 1) * 37, 2 + index));
+  }
+  posts.push(fakePost('nsfw', 5000, 1, { nsfw: true }));
+  posts.push(fakePost('gone', 5001, 1, { removed: true }));
+  posts.push(fakePost('tie', 37, 3));
+  return posts;
+}
+
+type Stored = { value: string; expiresAt: number | null };
+
+class FakeRedis {
+  kv = new Map<string, Stored>();
+  zsets = new Map<string, Map<string, number>>();
+
+  private live(key: string): Stored | undefined {
+    const entry = this.kv.get(key);
+    if (!entry) return undefined;
+    if (entry.expiresAt !== null && entry.expiresAt <= Date.now()) {
+      this.kv.delete(key);
+      return undefined;
+    }
+    return entry;
+  }
+
+  async get(key: string): Promise<string | undefined> {
+    return this.live(key)?.value;
+  }
+
+  async set(key: string, value: string, options?: { nx?: boolean; expiration?: Date }): Promise<string> {
+    if (options?.nx && this.live(key)) return '';
+    this.kv.set(key, { value, expiresAt: options?.expiration ? options.expiration.getTime() : null });
+    return 'OK';
+  }
+
+  async del(...keys: string[]): Promise<void> {
+    for (const key of keys) this.kv.delete(key);
+  }
+
+  async expire(): Promise<void> {}
+
+  async zAdd(key: string, ...members: { member: string; score: number }[]): Promise<number> {
+    const set = this.zsets.get(key) ?? new Map<string, number>();
+    this.zsets.set(key, set);
+    for (const entry of members) set.set(entry.member, entry.score);
+    return members.length;
+  }
+
+  async zScore(key: string, member: string): Promise<number | undefined> {
+    return this.zsets.get(key)?.get(member);
+  }
+
+  private sorted(key: string): { member: string; score: number }[] {
+    const set = this.zsets.get(key) ?? new Map<string, number>();
+    return [...set.entries()]
+      .map(([member, score]) => ({ member, score }))
+      .sort((a, b) => a.score - b.score || a.member.localeCompare(b.member));
+  }
+
+  async zRange(key: string, start: number, stop: number, options?: { reverse?: boolean }): Promise<{ member: string; score: number }[]> {
+    const rows = this.sorted(key);
+    if (options?.reverse) rows.reverse();
+    return rows.slice(start, stop + 1);
+  }
+
+  async zRank(key: string, member: string): Promise<number | undefined> {
+    const index = this.sorted(key).findIndex((row) => row.member === member);
+    return index === -1 ? undefined : index;
+  }
+
+  async zCard(key: string): Promise<number> {
+    return this.zsets.get(key)?.size ?? 0;
+  }
+
+  reset(): void {
+    this.kv.clear();
+    this.zsets.clear();
+  }
+}
+
+const redis = new FakeRedis();
+const context: Record<string, unknown> = {
+  subredditName: 'ExampleSub',
+  userId: undefined,
+  appName: 'sub-higher-lower',
+  appSlug: 'sub-higher-lower',
+  postId: undefined,
+  postData: undefined,
+};
+const settingValues: Record<string, unknown> = {};
+let community: FakePost[] = [];
+const timeframesRequested: string[] = [];
+let listingFails = false;
+
+const NAMES: Record<string, string> = { t2_alice1: 'alice', t2_bob22: 'bob', t2_carol3: 'carol' };
+
+const reddit = {
+  getTopPosts(options: { timeframe: string }) {
+    timeframesRequested.push(options.timeframe);
+    return {
+      async get(): Promise<FakePost[]> {
+        if (listingFails) throw new Error('listing down');
+        const limitDays = options.timeframe === 'month' ? 31 : options.timeframe === 'year' ? 366 : Number.POSITIVE_INFINITY;
+        return community.filter((post) => DAY1 - post.createdAt.getTime() <= limitDays * DAY_MS);
+      },
+    };
+  },
+  async getPostById(): Promise<never> {
+    throw new Error('not used');
+  },
+  async getUserById(id: string): Promise<{ username: string } | undefined> {
+    const name = NAMES[id];
+    return name ? { username: name } : undefined;
+  },
+};
+
+const settings = {
+  async get(name: string): Promise<unknown> {
+    return settingValues[name];
+  },
+};
+
+let currentView: (nowMs: number) => Promise<GameView>;
+let guessView: (guess: Guess, nowMs: number) => Promise<GameView>;
+
+before(async () => {
+  mock.module('@devvit/web/server', {
+    namedExports: { context, reddit, redis, settings },
+  });
+  const play = await import('./play.ts');
+  currentView = play.currentView;
+  guessView = play.guessView;
+});
+
+beforeEach(() => {
+  redis.reset();
+  community = communityPosts();
+  timeframesRequested.length = 0;
+  listingFails = false;
+  for (const key of Object.keys(settingValues)) delete settingValues[key];
+  context['subredditName'] = 'ExampleSub';
+  context['userId'] = undefined;
+});
+
+function asUser(userId: string | undefined): void {
+  context['userId'] = userId;
+}
+
+async function storedPuzzle(date: string): Promise<Puzzle> {
+  const raw = await redis.get(`puzzle:${date}`);
+  assert.ok(raw, `expected a saved puzzle for ${date}`);
+  return JSON.parse(raw) as Puzzle;
+}
+
+/**
+ * Plays all ten guesses. `wrongRounds` lists 0-based rounds to answer wrongly.
+ * Returns the last view. The answer is read from the saved puzzle, not the view.
+ */
+async function playRun(date: string, nowMs: number, wrongRounds: number[] = [], step = 1000): Promise<GameView> {
+  const puzzle = await storedPuzzle(date);
+  let view = await currentView(nowMs);
+  assert.equal(view.status, 'ready');
+  for (let round = 0; round < 10; round++) {
+    const anchor = puzzle.posts[round];
+    const next = puzzle.posts[round + 1];
+    assert.ok(anchor && next);
+    const rightGuess: Guess = next.score > anchor.score ? 'higher' : 'lower';
+    const wrongGuess: Guess = rightGuess === 'higher' ? 'lower' : 'higher';
+    view = await guessView(wrongRounds.includes(round) ? wrongGuess : rightGuess, nowMs + round * step);
+  }
+  return view;
+}
+
+describe('gameplay through the /api/state and /api/guess code paths', () => {
+  it('builds one saved set of 11 SFW posts with distinct scores and hides the challenge score', async () => {
+    asUser('t2_alice1');
+    const view = await currentView(DAY1);
+    assert.equal(view.status, 'ready');
+    assert.equal(view.total, 10);
+    assert.equal(view.round, 1);
+    assert.ok(view.anchor);
+    assert.ok(view.challenge);
+    assert.equal(typeof view.anchor?.score, 'number');
+    assert.equal(view.challenge?.score, null);
+
+    const puzzle = await storedPuzzle('2026-12-09');
+    assert.equal(puzzle.posts.length, 11);
+    assert.equal(new Set(puzzle.posts.map((post) => post.score)).size, 11);
+    assert.equal(puzzle.posts.some((post) => post.id === 't3_nsfw' || post.id === 't3_gone'), false);
+    // The unrevealed score of the next card must not appear anywhere in the first view.
+    const hidden = puzzle.posts[1]?.score;
+    assert.ok(hidden !== undefined);
+    assert.equal(view.anchor?.score === hidden, false);
+    assert.equal(JSON.stringify(view.challenge).includes(String(hidden)), false);
+  });
+
+  it('scores a full 10-guess run: all right is 10/10, and each wrong answer costs a point', async () => {
+    asUser('t2_alice1');
+    await currentView(DAY1);
+    const perfect = await playRun('2026-12-09', DAY1);
+    assert.equal(perfect.status, 'done');
+    assert.equal(perfect.points, 10);
+    assert.deepEqual(perfect.results, Array(10).fill('correct'));
+    assert.equal(perfect.rounds.length, 10);
+    assert.match(perfect.recap, /10\/10/);
+
+    asUser('t2_bob22');
+    await currentView(DAY1);
+    const mixed = await playRun('2026-12-09', DAY1, [1, 4, 8]);
+    assert.equal(mixed.status, 'done');
+    assert.equal(mixed.points, 7);
+    assert.deepEqual(
+      mixed.results,
+      ['correct', 'wrong', 'correct', 'correct', 'wrong', 'correct', 'correct', 'correct', 'wrong', 'correct'],
+    );
+    assert.match(mixed.recap, /7\/10/);
+  });
+
+  it('reveals each score only after the guess and advances round by round', async () => {
+    asUser('t2_alice1');
+    const puzzle = (await currentView(DAY1), await storedPuzzle('2026-12-09'));
+    const first = puzzle.posts[0];
+    const second = puzzle.posts[1];
+    assert.ok(first && second);
+    const guess: Guess = second.score > first.score ? 'higher' : 'lower';
+    const view = await guessView(guess, DAY1);
+    assert.equal(view.status, 'ready');
+    assert.equal(view.round, 2);
+    assert.equal(view.lastCorrect, true);
+    assert.equal(view.revealedScore, second.score);
+    assert.equal(view.anchor?.score, second.score);
+    assert.equal(view.points, 1);
+  });
+
+  it('refuses a second play on the same day and keeps the first score', async () => {
+    asUser('t2_alice1');
+    await currentView(DAY1);
+    const first = await playRun('2026-12-09', DAY1, [0, 1]);
+    assert.equal(first.status, 'done');
+    assert.equal(first.points, 8);
+
+    const again = await guessView('higher', DAY1 + 60_000);
+    assert.equal(again.status, 'done');
+    assert.equal(again.points, 8);
+    assert.equal(again.results.length, 10);
+    assert.equal(again.anchor, null);
+    assert.equal(again.challenge, null);
+
+    for (const guess of ['higher', 'lower'] as const) {
+      const retry = await guessView(guess, DAY1 + 120_000);
+      assert.equal(retry.status, 'done');
+      assert.equal(retry.points, 8);
+    }
+    const reopened = await currentView(DAY1 + 180_000);
+    assert.equal(reopened.status, 'done');
+    assert.equal(reopened.points, 8);
+    assert.equal(reopened.streak, 1);
+    assert.equal(await redis.zCard('board:2026-12-09'), 1);
+  });
+
+  it('increments the streak on consecutive dates, and resets it after a gap while keeping the best', async () => {
+    asUser('t2_alice1');
+    await currentView(DAY1);
+    const day1 = await playRun('2026-12-09', DAY1);
+    assert.equal(day1.streak, 1);
+    assert.equal(day1.best, 1);
+
+    await currentView(DAY2);
+    const day2 = await playRun('2026-12-10', DAY2);
+    assert.equal(day2.date, '2026-12-10');
+    assert.equal(day2.streak, 2);
+    assert.equal(day2.best, 2);
+
+    // Replaying a finished day does not add to the streak.
+    const replay = await currentView(DAY2 + 1000);
+    assert.equal(replay.streak, 2);
+
+    // Skip 12-11 and 12-12; finishing 12-12 starts over at 1 and keeps best 2.
+    await currentView(DAY4);
+    const day4 = await playRun('2026-12-12', DAY4);
+    assert.equal(day4.streak, 1);
+    assert.equal(day4.best, 2);
+  });
+
+  it('ranks the leaderboard by points, then by earlier finish, and reports your place', async () => {
+    const min = 60_000;
+    asUser('t2_alice1');
+    await currentView(DAY1);
+    const alice = await playRun('2026-12-09', DAY1, [], 1000); // 10/10, first
+    assert.equal(alice.points, 10);
+
+    asUser('t2_bob22');
+    await currentView(DAY1);
+    const bob = await playRun('2026-12-09', DAY1 + 2 * min, [2, 5, 7]); // 7/10
+    assert.equal(bob.points, 7);
+
+    asUser('t2_carol3');
+    await currentView(DAY1);
+    const carol = await playRun('2026-12-09', DAY1 + 10 * min, []); // 10/10 but later than alice
+    assert.equal(carol.points, 10);
+
+    const asCarol = await currentView(DAY1 + 11 * min);
+    assert.deepEqual(
+      asCarol.leaderboard.map((row) => [row.place, row.label, row.points, row.you]),
+      [
+        [1, 'u/alice', 10, false],
+        [2, 'You', 10, true],
+        [3, 'u/bob', 7, false],
+      ],
+    );
+    assert.equal(asCarol.yourPlace, 2);
+
+    asUser('t2_bob22');
+    const asBob = await currentView(DAY1 + 11 * min);
+    assert.equal(asBob.yourPlace, 3);
+    assert.deepEqual(asBob.leaderboard.map((row) => row.label), ['u/alice', 'u/carol', 'You']);
+
+    asUser('t2_alice1');
+    const asAlice = await currentView(DAY1 + 11 * min);
+    assert.equal(asAlice.yourPlace, 1);
+    assert.equal(asAlice.leaderboard[0]?.you, true);
+    assert.equal(JSON.stringify(asAlice).includes('t2_'), false);
+  });
+
+  it('asks logged-out viewers to log in and never saves a guess for them', async () => {
+    asUser(undefined);
+    const view = await currentView(DAY1);
+    assert.equal(view.status, 'login');
+    const guessed = await guessView('higher', DAY1);
+    assert.equal(guessed.status, 'login');
+    assert.equal(redis.kv.size, 0);
+  });
+});
+
+describe('auto-widen when the configured window is short', () => {
+  it('uses the configured month when it already has 11 qualifying posts', async () => {
+    asUser('t2_alice1');
+    const view = await currentView(DAY1);
+    assert.equal(view.status, 'ready');
+    assert.deepEqual(timeframesRequested, ['month']);
+  });
+
+  it('widens from month to year when the month is short', async () => {
+    community = [
+      ...Array.from({ length: 6 }, (_item, index) => fakePost(`m${index}`, 10 + index * 7, 3 + index)),
+      ...Array.from({ length: 6 }, (_item, index) => fakePost(`y${index}`, 200 + index * 11, 60 + index * 20)),
+    ];
+    asUser('t2_alice1');
+    const view = await currentView(DAY1);
+    assert.equal(view.status, 'ready');
+    assert.deepEqual(timeframesRequested, ['month', 'year']);
+    const puzzle = await storedPuzzle('2026-12-09');
+    assert.equal(puzzle.posts.length, 11);
+    assert.equal(puzzle.posts.some((post) => post.id.startsWith('t3_y')), true);
+  });
+
+  it('widens to all time when even the year is short', async () => {
+    community = [
+      ...Array.from({ length: 4 }, (_item, index) => fakePost(`m${index}`, 10 + index * 7, 3 + index)),
+      ...Array.from({ length: 3 }, (_item, index) => fakePost(`y${index}`, 200 + index * 11, 60 + index * 20)),
+      ...Array.from({ length: 5 }, (_item, index) => fakePost(`a${index}`, 900 + index * 13, 400 + index * 90)),
+    ];
+    asUser('t2_alice1');
+    const view = await currentView(DAY1);
+    assert.equal(view.status, 'ready');
+    assert.deepEqual(timeframesRequested, ['month', 'year', 'all']);
+    const puzzle = await storedPuzzle('2026-12-09');
+    assert.equal(puzzle.posts.some((post) => post.id.startsWith('t3_a')), true);
+  });
+
+  it('starts at year and goes straight to all time when the setting is year', async () => {
+    settingValues['lookback'] = 'year';
+    community = [
+      ...Array.from({ length: 5 }, (_item, index) => fakePost(`y${index}`, 200 + index * 11, 60 + index * 20)),
+      ...Array.from({ length: 6 }, (_item, index) => fakePost(`a${index}`, 900 + index * 13, 400 + index * 90)),
+    ];
+    asUser('t2_alice1');
+    const view = await currentView(DAY1);
+    assert.equal(view.status, 'ready');
+    assert.deepEqual(timeframesRequested, ['year', 'all']);
+  });
+
+  it('keeps the friendly empty state when even all time is short, and does not re-fetch for ten minutes', async () => {
+    community = Array.from({ length: 4 }, (_item, index) => fakePost(`m${index}`, 10 + index * 7, 3 + index));
+    asUser('t2_alice1');
+    const view = await currentView(DAY1);
+    assert.equal(view.status, 'unavailable');
+    assert.match(view.message, /4 posts qualified/);
+    assert.match(view.message, /needs 11 with different scores/);
+    assert.deepEqual(timeframesRequested, ['month', 'year', 'all']);
+
+    await currentView(DAY1 + 1000);
+    assert.equal(timeframesRequested.length, 3);
+    const guessed = await guessView('higher', DAY1 + 2000);
+    assert.equal(guessed.status, 'unavailable');
+    assert.equal(guessed.points, 0);
+  });
+
+  it('picks the same posts every time for the same community and date', async () => {
+    community = [
+      ...Array.from({ length: 6 }, (_item, index) => fakePost(`m${index}`, 10 + index * 7, 3 + index)),
+      ...Array.from({ length: 6 }, (_item, index) => fakePost(`y${index}`, 200 + index * 11, 60 + index * 20)),
+    ];
+    asUser('t2_alice1');
+    await currentView(DAY1);
+    const first = (await storedPuzzle('2026-12-09')).posts.map((post) => post.id);
+
+    redis.reset();
+    community = [...community].reverse();
+    await currentView(DAY1 + 5000);
+    const second = (await storedPuzzle('2026-12-09')).posts.map((post) => post.id);
+    assert.deepEqual(second, first);
+  });
+
+  it('shows an error, not a cached empty state, when Reddit cannot list posts', async () => {
+    listingFails = true;
+    asUser('t2_alice1');
+    const view = await currentView(DAY1);
+    assert.equal(view.status, 'error');
+    listingFails = false;
+    const retry = await currentView(DAY1 + 1000);
+    assert.equal(retry.status, 'ready');
+  });
+});

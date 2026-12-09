@@ -66,5 +66,6 @@ describe('buildView', () => {
     assert.equal(closed.rounds.length, 0);
     assert.equal(JSON.stringify(closed).includes('1111'), false);
     assert.match(notEnoughMessage(2), /2 posts qualified/);
+    assert.match(notEnoughMessage(2), /all time/);
   });
 });

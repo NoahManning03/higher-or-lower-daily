@@ -179,7 +179,7 @@
           }
         ],
         "defaultValue": "month",
-        "helpText": "The app reads Reddit’s top list for that window, then keeps posts from the last 30 or 365 days.\nIt does not see every post in the window, only the top 200 of that list.\nA change applies the next time a puzzle is built. A puzzle that is already saved for today stays as it is, so everyone shares it.",
+        "helpText": "The app reads Reddit’s top list for that window, then keeps posts from the last 30 or 365 days.\nIt does not see every post in the window, only the top 200 of that list.\nIf that window has fewer than 11 posts with different scores, the app automatically tries the next wider one (month, then year, then all time) before showing the empty state.\nA change applies the next time a puzzle is built. A puzzle that is already saved for today stays as it is, so everyone shares it.",
         "validationEndpoint": "/internal/settings/validate-lookback"
       },
       "minScore": {

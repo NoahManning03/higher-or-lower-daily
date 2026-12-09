@@ -163,6 +163,20 @@ describe('selectDailySet', () => {
     }
   });
 
+  it('keeps very old posts when the window is all time, and still skips the future', () => {
+    const ancient = candidate({ id: 'ancient', score: 900, createdAtMs: NOW - 5 * YEAR_WINDOW_MS });
+    const future = candidate({ id: 'future', score: 901, createdAtMs: NOW + 1 });
+    const set = [...many(10), ancient, future];
+    assert.equal(selectDailySet(input(set, { lookback: 'year' })).ok, false);
+    const all = selectDailySet(input(set, { lookback: 'all' }));
+    assert.equal(all.ok, true);
+    if (all.ok) {
+      const ids = all.posts.map((post) => post.id);
+      assert.equal(ids.includes('ancient'), true);
+      assert.equal(ids.includes('future'), false);
+    }
+  });
+
   it('drops thumbnails that are not Reddit media and hides spoiler images', () => {
     assert.equal(safeThumbnail('self', false), null);
     assert.equal(safeThumbnail('https://evil.example/a.png', false), null);

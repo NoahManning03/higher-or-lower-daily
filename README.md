@@ -10,7 +10,7 @@ The daily set is 11 posts. The first is the starting card, shown with the score 
 
 The set is chosen once per community per UTC date and stored, so later votes do not change the puzzle and two players cannot get different posts. A player gets one run. Leaving halfway saves the round they are on. Finishing updates a streak when they also finished yesterday (UTC). The recap on screen lists the posts. The block they can copy does not include titles or the community's scores.
 
-If the community does not have 11 eligible posts with different scores, the post says so instead of showing an empty game.
+If the community does not have 11 eligible posts with different scores in the month, the year, or all time, the post says so instead of showing an empty game.
 
 ## For moderators
 
@@ -23,7 +23,7 @@ The game works if you change nothing. Auto-post is off, the lookback is the past
 | Post a daily Higher or Lower automatically | Off | When on, a scheduler creates the day's post at the chosen UTC hour. |
 | Daily post hour (UTC) | 00:00 UTC | The hour the auto-post runs. The puzzle date still changes at midnight UTC, so a later hour leaves less time to play that post. |
 | Pin the daily post | Off | Pins the new post in the first free sticky slot. If both slots are full, the post is still created. |
-| Where the posts come from | Top of the past month | Month or year. The app then keeps posts from the last 30 or 365 days. |
+| Where the posts come from | Top of the past month | Month or year. The app keeps posts from the last 30 or 365 days. If that gives fewer than 11 posts with different scores, it widens automatically: month, then year, then all time, and stops at the first window that works. |
 | Minimum score | 1 | Posts below this score are skipped. |
 | Flairs to skip | Empty | Comma-separated flair text. Exact match, ignoring case. |
 
@@ -69,7 +69,7 @@ These are the limits hit while building against Devvit 0.15.7. They are why the 
 
 1. **Top list, not a full archive.** `getTopPosts` returns Reddit's ranked top slice for `hour`, `day`, `week`, `month`, `year`, or `all`. There is no parameter for "every post in the last 30 days" or a custom timestamp range. This app requests at most 200 posts (`limit: 200`, `pageSize: 100`). Anything outside that slice cannot appear.
 
-2. **The timeframe bucket and the rolling window are not the same thing.** The API's `month` and `year` are Reddit's buckets. After the listing returns, the selector drops posts older than 30 or 365 days and posts dated in the future. A post inside the rolling window that is not in the top 200 is still missing. A post Reddit includes in "month" but that is older than 30 days is dropped.
+2. **The timeframe bucket and the rolling window are not the same thing.** (When the configured window is short, auto-widen repeats the read with `year`, then `all`, and the `all` pass has no age cutoff. The same seeded selection runs at each step.) The API's `month` and `year` are Reddit's buckets. After the listing returns, the selector drops posts older than 30 or 365 days and posts dated in the future. A post inside the rolling window that is not in the top 200 is still missing. A post Reddit includes in "month" but that is older than 30 days is dropped.
 
 3. **Score is net score.** `Post.score` is documented as upvotes minus downvotes, or `0` when the score is unavailable. The Post model has no separate upvote count, downvote count, or `ups` field. The game compares `score` and shows that number. The default minimum of 1 skips a `0`, because a missing score and a true zero look the same.
 
@@ -123,6 +123,8 @@ npx devvit publish --public
 - Server entry: `src/index.ts`, built to `dist/server/index.cjs`
 - Post web view: `src/client/`, built to `dist/client`. No remote fonts, scripts, or CSS
 - Config: `devvit.json`
+- **Needs real posts to play.** The game needs a community with at least 11 SFW posts that have different scores. A brand-new or empty test subreddit shows the friendly empty state ("0 posts qualified, and the game needs 11 with different scores…") by design. That was confirmed live on the test sub. We did not create filler posts or votes to force a game.
+- **Gameplay tests.** `src/runtime/gameplay.e2e.test.ts` drives the same functions `/api/state` and `/api/guess` call (`currentView`, `guessView`) against an in-memory Redis and a fake Reddit client with 15 posts. It checks a full 10-guess run and its score, that the unrevealed score is not sent early, that a second play the same day is refused, that the streak grows across consecutive dates and resets after a gap, that the leaderboard ranks by points then earlier finish, that logged-out viewers cannot save guesses, and auto-widen (month to year to all time, the empty state when all time is short, and identical picks for the same date). Pure tests for selection, scoring, streaks, boards and settings are in `src/game/*.test.ts`.
 - No HTTP allow-list, no external requests, no payments, no AI or language model
 - Redis: `puzzle:{date}` (the daily set), `play:{date}:{userId}` (that player's score), `streak:{userId}`, `board:{date}` (the same scores, for the top five), `post:{date}` (the post id). Daily keys expire after 30 days. Locks and a 10-minute "not enough posts" marker are the only other keys
 - The app does not remove, approve, ban, vote, or comment

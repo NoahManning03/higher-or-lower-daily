@@ -1,7 +1,6 @@
 import { PUZZLE_LENGTH } from './score.ts';
 import { dailySeed, seededShuffle } from './seed.ts';
-import { isUtcDate, lookbackWindowMs } from './time.ts';
-import type { Lookback } from './settings.ts';
+import { isUtcDate, lookbackWindowMs, type LookbackWindow } from './time.ts';
 
 export const APP_TITLE_PREFIX = 'higher or lower';
 
@@ -48,7 +47,7 @@ export type SelectInput = {
   subreddit: string;
   date: string;
   nowMs: number;
-  lookback: Lookback;
+  lookback: LookbackWindow;
   minScore: number;
   excludeFlairs: readonly string[];
   candidates: readonly Candidate[];

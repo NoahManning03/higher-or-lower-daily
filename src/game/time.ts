@@ -50,6 +50,18 @@ export function formatCountdown(ms: number): string {
   return `${hours}h ${String(minutes).padStart(2, '0')}m ${String(seconds).padStart(2, '0')}s`;
 }
 
-export function lookbackWindowMs(lookback: 'month' | 'year'): number {
+/** Windows the selector understands. `all` has no age limit and is only used when widening. */
+export type LookbackWindow = 'month' | 'year' | 'all';
+
+export function lookbackWindowMs(lookback: LookbackWindow): number {
+  if (lookback === 'all') return Number.POSITIVE_INFINITY;
   return lookback === 'year' ? YEAR_WINDOW_MS : MONTH_WINDOW_MS;
+}
+
+/**
+ * The configured window first, then each wider one: month, year, all time.
+ * Auto-widen tries these in order and stops at the first that yields a full set.
+ */
+export function widenWindows(lookback: 'month' | 'year'): LookbackWindow[] {
+  return lookback === 'year' ? ['year', 'all'] : ['month', 'year', 'all'];
 }

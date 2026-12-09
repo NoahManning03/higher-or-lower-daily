@@ -124,7 +124,7 @@ export function errorView(message: string, nowMs: number, subreddit: string): Ga
 
 export function notEnoughMessage(eligible: number): string {
   const found = eligible === 1 ? '1 post qualified' : `${eligible} posts qualified`;
-  return `This community does not have enough posts for today's puzzle. ${found}, and the game needs 11 with different scores. A moderator can switch the lookback to a year, lower the minimum score, or clear a flair exclusion.`;
+  return `This community does not have enough posts for today's puzzle. ${found}, and the game needs 11 with different scores. The game already looked back through the past month, the past year, and all time. A moderator can lower the minimum score or clear a flair exclusion.`;
 }
 
 export function isGameView(value: unknown): value is GameView {
