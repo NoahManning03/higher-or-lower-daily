@@ -1,0 +1,70 @@
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import { applyGuess, emptyProgress, judge } from './score.ts';
+import type { Puzzle } from './select.ts';
+import { buildView, notEnoughMessage } from './view.ts';
+
+const NOW = Date.UTC(2026, 11, 9, 12, 0, 0);
+
+function puzzle(): Puzzle {
+  return {
+    date: '2026-12-09',
+    subreddit: 'example',
+    posts: Array.from({ length: 11 }, (_item, index) => ({
+      id: `t3_${index}`,
+      title: `Title ${index}`,
+      score: 1000 + index * 111,
+      permalink: `/r/example/comments/${index}/`,
+      thumbnailUrl: index % 2 === 0 ? 'https://i.redd.it/a.png' : null,
+    })),
+  };
+}
+
+const base = {
+  puzzle: puzzle(),
+  streak: { streak: 2, best: 4, lastDate: '2026-12-08' },
+  nowMs: NOW,
+  message: '',
+  leaderboard: [],
+  yourPlace: null,
+  lastCorrect: null,
+  revealedScore: null,
+  subreddit: 'r/example',
+  date: '2026-12-09',
+};
+
+describe('buildView', () => {
+  it('shows the anchor score and hides the next score during play', () => {
+    const view = buildView({ ...base, status: 'ready', progress: emptyProgress() });
+    assert.equal(view.status, 'ready');
+    assert.equal(view.round, 1);
+    assert.equal(view.anchor?.score, 1000);
+    assert.equal(view.challenge?.title, 'Title 1');
+    assert.equal(view.challenge?.score, null);
+    assert.equal(JSON.stringify(view).includes('1111'), false);
+    assert.equal(view.rounds.length, 0);
+    assert.equal(view.recap, '');
+  });
+
+  it('reveals every judged pair only after the puzzle is finished', () => {
+    let progress = emptyProgress();
+    const posts = puzzle().posts;
+    for (let index = 0; index < 10; index++) {
+      const anchor = posts[index];
+      const next = posts[index + 1];
+      if (!anchor || !next) break;
+      progress = applyGuess(progress, judge(anchor.score, next.score, 'higher'));
+    }
+    const done = buildView({ ...base, status: 'done', progress });
+    assert.equal(done.points, 10);
+    assert.equal(done.rounds.length, 10);
+    assert.match(done.recap, /10\/10/);
+    assert.equal(done.recap.includes('Title'), false);
+    assert.equal(done.anchor, null);
+
+    const closed = buildView({ ...base, status: 'closed', progress: emptyProgress(), message: 'Closed' });
+    assert.equal(closed.rounds.length, 0);
+    assert.equal(JSON.stringify(closed).includes('1111'), false);
+    assert.match(notEnoughMessage(2), /2 posts qualified/);
+  });
+});

@@ -1,0 +1,223 @@
+{
+  "$schema": "https://developers.reddit.com/schema/config-file.v1.json",
+  "name": "higher-or-lower",
+  "post": {
+    "dir": "dist/client",
+    "entrypoints": {
+      "default": {
+        "entry": "index.html",
+        "height": "regular",
+        "styles": {
+          "height": 360,
+          "backgroundColor": "#FFFFFFFF",
+          "backgroundColorDark": "#1A1A1BFF"
+        }
+      }
+    }
+  },
+  "server": {
+    "dir": "dist/server",
+    "entry": "index.cjs"
+  },
+  "menu": {
+    "items": [
+      {
+        "label": "Create today's Higher or Lower post",
+        "description": "Post today's Higher or Lower game. Running it again opens the post that is already up.",
+        "forUserType": "moderator",
+        "location": "subreddit",
+        "endpoint": "/internal/menu/create-post"
+      }
+    ]
+  },
+  "triggers": {
+    "onAppInstall": "/internal/triggers/on-app-install",
+    "onAppUpgrade": "/internal/triggers/on-app-upgrade"
+  },
+  "scheduler": {
+    "tasks": {
+      "daily-post": {
+        "endpoint": "/internal/scheduler/daily-post"
+      },
+      "apply-schedule": {
+        "endpoint": "/internal/scheduler/apply-schedule"
+      }
+    }
+  },
+  "settings": {
+    "subreddit": {
+      "autoPost": {
+        "type": "boolean",
+        "label": "Post a daily Higher or Lower automatically",
+        "defaultValue": false,
+        "helpText": "Off by default. When on, the app creates the day’s post at the UTC hour below and can pin it.\nUse the community menu item \"Create today's Higher or Lower post\" to make one right now.\nTurning this on or off updates the schedule. If the new time does not stick, open the menu item once.",
+        "validationEndpoint": "/internal/settings/validate-auto-post"
+      },
+      "postHour": {
+        "type": "select",
+        "label": "Daily post hour (UTC)",
+        "options": [
+          {
+            "label": "00:00 UTC",
+            "value": "0"
+          },
+          {
+            "label": "01:00 UTC",
+            "value": "1"
+          },
+          {
+            "label": "02:00 UTC",
+            "value": "2"
+          },
+          {
+            "label": "03:00 UTC",
+            "value": "3"
+          },
+          {
+            "label": "04:00 UTC",
+            "value": "4"
+          },
+          {
+            "label": "05:00 UTC",
+            "value": "5"
+          },
+          {
+            "label": "06:00 UTC",
+            "value": "6"
+          },
+          {
+            "label": "07:00 UTC",
+            "value": "7"
+          },
+          {
+            "label": "08:00 UTC",
+            "value": "8"
+          },
+          {
+            "label": "09:00 UTC",
+            "value": "9"
+          },
+          {
+            "label": "10:00 UTC",
+            "value": "10"
+          },
+          {
+            "label": "11:00 UTC",
+            "value": "11"
+          },
+          {
+            "label": "12:00 UTC",
+            "value": "12"
+          },
+          {
+            "label": "13:00 UTC",
+            "value": "13"
+          },
+          {
+            "label": "14:00 UTC",
+            "value": "14"
+          },
+          {
+            "label": "15:00 UTC",
+            "value": "15"
+          },
+          {
+            "label": "16:00 UTC",
+            "value": "16"
+          },
+          {
+            "label": "17:00 UTC",
+            "value": "17"
+          },
+          {
+            "label": "18:00 UTC",
+            "value": "18"
+          },
+          {
+            "label": "19:00 UTC",
+            "value": "19"
+          },
+          {
+            "label": "20:00 UTC",
+            "value": "20"
+          },
+          {
+            "label": "21:00 UTC",
+            "value": "21"
+          },
+          {
+            "label": "22:00 UTC",
+            "value": "22"
+          },
+          {
+            "label": "23:00 UTC",
+            "value": "23"
+          }
+        ],
+        "defaultValue": "0",
+        "helpText": "Hour in UTC, from 00:00 to 23:00. This is not your local time.\nThe puzzle date changes at 00:00 UTC. A post made later in the day is only playable until the next midnight, so 00:00 UTC gives players the full day.\nChanging the hour updates the schedule when auto-post is on.",
+        "validationEndpoint": "/internal/settings/validate-hour"
+      },
+      "stickyPost": {
+        "type": "boolean",
+        "label": "Pin the daily post",
+        "defaultValue": false,
+        "helpText": "Off by default. When on, the new post is pinned in the first free sticky slot.\nIf both slots are full, the post is still created and the toast says it could not be pinned.",
+        "validationEndpoint": "/internal/settings/validate-sticky"
+      },
+      "lookback": {
+        "type": "select",
+        "label": "Where the posts come from",
+        "options": [
+          {
+            "label": "Top of the past month",
+            "value": "month"
+          },
+          {
+            "label": "Top of the past year",
+            "value": "year"
+          }
+        ],
+        "defaultValue": "month",
+        "helpText": "The app reads Reddit’s top list for that window, then keeps posts from the last 30 or 365 days.\nIt does not see every post in the window, only the top 200 of that list.\nA change applies the next time a puzzle is built. A puzzle that is already saved for today stays as it is, so everyone shares it.",
+        "validationEndpoint": "/internal/settings/validate-lookback"
+      },
+      "minScore": {
+        "type": "number",
+        "label": "Minimum score",
+        "defaultValue": 1,
+        "helpText": "Posts below this score are skipped. The default is 1.\nThe game compares Reddit’s score, which is upvotes minus downvotes. A score of 0 can also mean the score was missing, so the default skips those.\nUse a whole number from 0 to 1,000,000.",
+        "validationEndpoint": "/internal/settings/validate-min-score"
+      },
+      "excludeFlairs": {
+        "type": "string",
+        "label": "Flairs to skip",
+        "defaultValue": "",
+        "placeholder": "News, Meta",
+        "helpText": "Comma-separated flair text. Matching is exact and ignores case. Example: News, Meta.\nA flair named Party is not skipped when the list says Art.\nA flair whose text contains a comma cannot be listed. Leave blank to allow every flair. 300 characters max.",
+        "validationEndpoint": "/internal/settings/validate-flairs"
+      }
+    }
+  },
+  "permissions": {
+    "http": {
+      "enable": false,
+      "domains": []
+    },
+    "media": false,
+    "payments": false,
+    "realtime": false,
+    "redis": true,
+    "reddit": {
+      "enable": true,
+      "scope": "user"
+    }
+  },
+  "scripts": {
+    "dev": "vite build --watch",
+    "build": "vite build"
+  },
+  "dev": {
+    "subreddit": "higher_or_lower_dev"
+  }
+}
