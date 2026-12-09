@@ -1,0 +1,39 @@
+{
+  "private": true,
+  "name": "higher-or-lower",
+  "version": "0.0.0",
+  "license": "BSD-3-Clause",
+  "type": "module",
+  "description": "Daily Higher or Lower game built from a community's own top posts.",
+  "scripts": {
+    "build": "vite build",
+    "dev": "devvit playtest",
+    "login": "devvit login",
+    "test": "npm run test:unit",
+    "test:unit": "node --experimental-strip-types --no-warnings=ExperimentalWarning --test \"src/**/*.test.ts\"",
+    "type-check": "tsc --noEmit",
+    "upload": "npm run type-check && npm run test && devvit upload",
+    "publish": "npm run type-check && npm run test && devvit publish --public"
+  },
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "dependencies": {
+    "@devvit/start": "0.15.7",
+    "@devvit/web": "0.15.7",
+    "@hono/node-server": "^2.0.3",
+    "devvit": "0.15.7",
+    "hono": "5.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.13.3",
+    "esbuild": "0.28.2",
+    "typescript": "6.0.3",
+    "vite": "8.4.2"
+  },
+  "allowScripts": {
+    "esbuild@0.25.9": true,
+    "esbuild@0.28.2": true,
+    "protobufjs@7.6.5": true
+  }
+}

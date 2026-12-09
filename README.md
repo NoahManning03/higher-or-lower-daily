@@ -1,2 +1,126 @@
-# higher-or-lower-daily
-Daily Higher-or-Lower game for Reddit communities (Devvit)
+# Higher or Lower
+
+**Devvit app name:** `higher-or-lower`
+
+Higher or Lower is a daily game for any Reddit community. After a moderator installs it, nothing else is required. A moderator creates one post, and everyone in the community plays the same ten guesses against that community's own top posts. There is no AI and no request to a server outside Reddit.
+
+If the name `higher-or-lower` is already taken at upload time, the fallback slugs are `sub-higher-lower` and `upvote-duel`. This repository has not been uploaded or published.
+
+## How a round works
+
+The daily set is 11 posts. The first is the starting card, shown with the score Reddit returned. Each of the next 10 is a guess: the player sees that post's title, and a thumbnail when Reddit provided one, and chooses Higher or Lower. The score is out of 10.
+
+The set is chosen once per community per UTC date and stored, so later votes do not change the puzzle and two players cannot get different posts. A player gets one run. Leaving halfway saves the round they are on. Finishing updates a streak when they also finished yesterday (UTC). The recap on screen lists the posts. The block they can copy does not include titles or the community's scores.
+
+If the community does not have 11 eligible posts with different scores, the post says so instead of showing an empty game.
+
+## For moderators
+
+Install the app on the community. Open the community menu and choose **Create today's Higher or Lower post**. That creates the custom post for the current UTC date. Running it again opens the post that is already up instead of making a second one.
+
+The game works if you change nothing. Auto-post is off, the lookback is the past month, the minimum score is 1, no flairs are excluded, and the post is not pinned.
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| Post a daily Higher or Lower automatically | Off | When on, a scheduler creates the day's post at the chosen UTC hour. |
+| Daily post hour (UTC) | 00:00 UTC | The hour the auto-post runs. The puzzle date still changes at midnight UTC, so a later hour leaves less time to play that post. |
+| Pin the daily post | Off | Pins the new post in the first free sticky slot. If both slots are full, the post is still created. |
+| Where the posts come from | Top of the past month | Month or year. The app then keeps posts from the last 30 or 365 days. |
+| Minimum score | 1 | Posts below this score are skipped. |
+| Flairs to skip | Empty | Comma-separated flair text. Exact match, ignoring case. |
+
+A puzzle that is already saved for today is kept, so a settings change does not swap the posts out from under people who have started. The new settings apply the next time a puzzle is built. A community that was short on posts is checked again after about 10 minutes, or immediately if the lookback, minimum score, or flair list changed.
+
+Auto-post stays off until you turn it on. Turning it on or changing the hour replaces the previous daily schedule. Install and upgrade do the same check, so an old schedule is not left behind.
+
+## Permissions
+
+| Permission | Why |
+| --- | --- |
+| Reddit API, as the app account | Read the community's top posts, create the daily post, and pin it when a moderator asks. The app account is a moderator of the community because installing the app adds it. `scope` is `user` because Devvit treats the old `moderator` scope as `user`. Posts are still submitted as the app, not as the moderator who clicked the menu. |
+| Redis | The daily set, each player's score and streak, today's leaderboard, and the id of today's post. |
+| HTTP fetch | Off. The app does not contact any host outside Reddit. |
+| Media uploads, payments, realtime | Off. Thumbnails are Reddit image URLs already on the post. The app does not upload media. |
+
+## Data handling
+
+The daily set stores post ids, titles, scores, permalinks, and thumbnail URLs for that UTC date. Those are public post fields. It does not store author names. A player's Redis record is keyed by their user id and stores the score, each guess outcome, and the time they finished. The streak record stores the current streak, the best streak, and the last UTC date they finished. The leaderboard is those scores again, keyed by user id, so the post can show the top five without scanning every key. Display names are read when the recap is rendered and are not written to Redis.
+
+Old daily keys expire after 30 days. A streak key is kept for 30 days after the last finish. Missing a day already resets the streak, so an expired streak key starts the next finish at 1.
+
+See [PRIVACY.md](PRIVACY.md) and [TERMS.md](TERMS.md).
+
+## What the game uses
+
+Selection, scoring, and streaks are pure functions in `src/game/`, covered by unit tests. The same subreddit name and UTC date always produce the same set from the same candidate list. The list is sorted by post id before the shuffle, so the order Reddit returned does not matter.
+
+| Piece | Source |
+| --- | --- |
+| Candidates | `reddit.getTopPosts({ timeframe: 'month' or 'year', limit: 200, pageSize: 100 })` |
+| Score | `Post.score` |
+| NSFW, removed, spam, quarantined | `Post.nsfw`, `Post.removed`, `Post.spam`, `Post.quarantined` |
+| Flair | `Post.flair.text` |
+| Thumbnail | `Post.thumbnail.url`, and only for a Reddit media host |
+| Age | `Post.createdAt`, then a rolling 30- or 365-day cutoff |
+| Player | `context.userId` |
+| Names on the leaderboard | `reddit.getUserById`, at read time |
+
+## SDK limits
+
+These are the limits hit while building against Devvit 0.15.7. They are why the game is shaped the way it is.
+
+1. **Top list, not a full archive.** `getTopPosts` returns Reddit's ranked top slice for `hour`, `day`, `week`, `month`, `year`, or `all`. There is no parameter for "every post in the last 30 days" or a custom timestamp range. This app requests at most 200 posts (`limit: 200`, `pageSize: 100`). Anything outside that slice cannot appear.
+
+2. **The timeframe bucket and the rolling window are not the same thing.** The API's `month` and `year` are Reddit's buckets. After the listing returns, the selector drops posts older than 30 or 365 days and posts dated in the future. A post inside the rolling window that is not in the top 200 is still missing. A post Reddit includes in "month" but that is older than 30 days is dropped.
+
+3. **Score is net score.** `Post.score` is documented as upvotes minus downvotes, or `0` when the score is unavailable. The Post model has no separate upvote count, downvote count, or `ups` field. The game compares `score` and shows that number. The default minimum of 1 skips a `0`, because a missing score and a true zero look the same.
+
+4. **Ties are not a guess.** Two posts with the same score are not both kept. If that leaves fewer than 11 posts, the puzzle does not run.
+
+5. **Thumbnails.** `Post.thumbnail` is `undefined` when Reddit sent a placeholder such as `self`, `default`, `nsfw`, or `spoiler`. The app does not call `getEnrichedThumbnail()`. That call is an extra request per post, it throws when there is no thumbnail, and for NSFW media it can return a blurred preview. HTTP fetch is disabled, so the server never downloads the image. The webview is given the URL only when the host is `i.redd.it`, `preview.redd.it`, `external-preview.redd.it`, or a `thumbs.redditmedia.com` host. If the client refuses the image, the title still shows. Spoiler posts stay in the game, but their image is not shown.
+
+6. **Flair text.** Exclusion uses `Post.flair.text` only. A richtext flair with an empty `text` field cannot be matched. The setting is one comma-separated string, so a flair whose own text contains a comma cannot be listed. Match is exact, not a substring.
+
+7. **Removed posts.** `Post.removed` is the flag the selector uses. Whether a removed post appears in the listing at all depends on the account making the call. Menu actions and the scheduler run as the app account, which is a moderator, so removals can be flagged and skipped. The deprecated `permissions.reddit.scope` value `"moderator"` is treated as `"user"` by the config schema. This app sets `"user"` and does not set `asUser`, so `submitCustomPost` still runs as the app account.
+
+8. **NSFW.** Posts with `Post.nsfw` are skipped, along with spam and quarantined posts. A community whose top posts are all marked NSFW will see the "not enough posts" message. That is intentional.
+
+9. **Sticky slots.** `post.sticky()` with no position uses the bottom-most free slot. Slots 1 and 2 are the community pins. Slots 3 and 4 are profile pins. If both community slots are full, sticky throws and the post remains.
+
+10. **Inline height.** `styles.height` must be from 72 to 512 pixels. This post uses 360 so the feed card stays under the tall maximum and the two titles, the score, and the Higher and Lower buttons fit. The card scrolls if the recap is taller. Reddit ignores that height when the post is expanded.
+
+11. **Scheduler resolution.** The daily job is a five-field cron at minute 0 of the chosen UTC hour. Moderators pick an hour, not a minute.
+
+12. **One play is enforced in Redis, not by Reddit.** The platform does not offer a "this user already played today" primitive. The app stores the run under the user id and UTC date.
+
+13. **Leaderboard names are not a stored profile.** Redis sorted sets can rank user ids by a numeric score. They cannot store a username beside that score without a second write. Names are resolved with `getUserById` for the top five when the recap is shown. A deleted or failed lookup is shown as "Player". The client is not given the user ids.
+
+14. **Sorted-set tie break.** Equal point totals need a second key. The stored score is the points plus a value that prefers an earlier finish. The point total is recovered by dividing. This stays inside a normal Redis number. Devvit's `ZRANK` is ascending, so place 1 is computed from the size of the set.
+
+15. **Post data is capped at 2KB.** `submitCustomPost` accepts `postData`, and the type documents a two-kilobyte limit. That is too small for 11 titles and thumbnail URLs, so the post stores only `{ puzzleDate }` and the puzzle lives in Redis. The title also ends with the UTC date, which is the fallback if post data is missing. A post stays on the date it was made. After midnight it shows that the puzzle has closed.
+
+## Development
+
+Use Node.js 24 or newer (`nvm use` reads `.nvmrc`).
+
+```bash
+npm install
+npx devvit login
+npm run type-check
+npm test
+npm run build
+npx devvit playtest        # uses the dev subreddit in devvit.json
+```
+
+`npm run upload` and `npm run publish` exist for a later release. Do not run them as part of review unless you mean to submit the app. This change was type-checked, tested, and built locally only.
+
+## For reviewers
+
+- App name: `higher-or-lower`
+- Server entry: `src/index.ts`, built to `dist/server/index.cjs`
+- Post web view: `src/client/`, built to `dist/client`. No remote fonts, scripts, or CSS
+- Config: `devvit.json`
+- No HTTP allow-list, no external requests, no payments, no AI or language model
+- Redis: `puzzle:{date}` (the daily set), `play:{date}:{userId}` (that player's score), `streak:{userId}`, `board:{date}` (the same scores, for the top five), `post:{date}` (the post id). Daily keys expire after 30 days. Locks and a 10-minute "not enough posts" marker are the only other keys
+- The app does not remove, approve, ban, vote, or comment
+- The copy block is the player's score grid. The app does not post it or call a share API
