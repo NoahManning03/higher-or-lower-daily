@@ -16,7 +16,7 @@ To build a puzzle, the app reads public fields of posts in that community's top 
 - the author name, only to skip deleted accounts and the app's own account
 - a thumbnail URL, when Reddit already attached one
 
-The author name is not stored. The thumbnail is not downloaded. The app does not read post bodies, comments, votes other than the score field, modmail, or the mod log.
+The author name is not stored. The thumbnail is not downloaded. The app does not read post bodies, comments, votes other than the score field, modmail, or the mod log. On the first install it sends one Mod Discussion to the community's moderators explaining how to start. It does not read replies, and it does not send that message again on upgrade.
 
 When someone plays, the app reads their Reddit user id from the request so it can save that person's score and streak. It does not read their email, age, or karma.
 
@@ -31,6 +31,7 @@ Reddit-hosted Redis for that installation holds:
 - a streak, keyed by user id: the current count, the best count, and the last UTC date they finished
 - today's leaderboard: the same scores, keyed by user id, so the post can show the top five
 - the id and Reddit URL of the daily post, so the menu does not create a second one
+- a flag that the install welcome was sent, so a later install trigger does not send it again
 
 Thresholds, the hour, and the flair list are install settings kept by Reddit for that community. They are not copied into Redis.
 
@@ -44,7 +45,7 @@ Thumbnail images, when shown, are loaded by the Reddit client from Reddit's own 
 
 ## How long data lasts
 
-The daily set, the day's scores, the leaderboard, and the saved post id expire 30 days after they are written. A streak expires 30 days after the last finish. A short "not enough posts" note expires after about 10 minutes so the app can try again.
+The daily set, the day's scores, the leaderboard, and the saved post id expire 30 days after they are written. A streak expires 30 days after the last finish. A short "not enough posts" note expires after about 10 minutes so the app can try again. The welcome flag stays until the app is uninstalled.
 
 Uninstalling the app removes it from the community. Moderators can uninstall it at any time from the community's app settings. Reddit may keep the install settings and the posts the app already created under Reddit's own retention. Uninstalling does not delete those posts.
 

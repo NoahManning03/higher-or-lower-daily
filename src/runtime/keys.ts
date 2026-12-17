@@ -11,4 +11,6 @@ export const KEYS = {
   postLock: (date: string) => `lock:post:${date}`,
   playLock: (date: string, userId: string) => `lock:play:${date}:${userId}`,
   reconcileLock: 'lock:schedule',
+  welcomeSent: 'welcome:sent',
+  welcomeLock: 'lock:welcome',
 } as const;
