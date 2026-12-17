@@ -2,7 +2,7 @@
 
 **Devvit app name:** `sub-higher-lower`
 
-Higher or Lower is a daily game for any Reddit community. After a moderator installs it, nothing else is required. A moderator creates one post, and everyone in the community plays the same ten guesses against that community's own top posts. There is no AI and no request to a server outside Reddit.
+Higher or Lower is a daily game for any Reddit community. On first install, moderators get one Mod Discussion in modmail that explains how to start. A moderator then creates one post, and everyone in the community plays the same ten guesses against that community's own top posts. There is no AI and no request to a server outside Reddit.
 
 ## How a round works
 
@@ -14,7 +14,9 @@ If the community does not have 11 eligible posts with different scores in the mo
 
 ## For moderators
 
-Install the app on the community. Open the community menu and choose **Create today's Higher or Lower post**. That creates the custom post for the current UTC date. Running it again opens the post that is already up instead of making a second one.
+Install the app on the community. The first install sends one welcome Mod Discussion in modmail, visible to moderators only, with the steps below. That message is sent once for the installation. An upgrade does not send it again. If modmail cannot be delivered, the install still finishes and the daily schedule is still set up.
+
+Open the community menu and choose **Create today's Higher or Lower post**. That creates the custom post for the current UTC date. Running it again opens the post that is already up instead of making a second one.
 
 The game works if you change nothing. Auto-post is off, the lookback is the past month, the minimum score is 1, no flairs are excluded, and the post is not pinned.
 
@@ -29,14 +31,14 @@ The game works if you change nothing. Auto-post is off, the lookback is the past
 
 A puzzle that is already saved for today is kept, so a settings change does not swap the posts out from under people who have started. The new settings apply the next time a puzzle is built. A community that was short on posts is checked again after about 10 minutes, or immediately if the lookback, minimum score, or flair list changed.
 
-Auto-post stays off until you turn it on. Turning it on or changing the hour replaces the previous daily schedule. Install and upgrade do the same check, so an old schedule is not left behind.
+Auto-post stays off until you turn it on. Turning it on or changing the hour replaces the previous daily schedule. Install and upgrade do the same check, so an old schedule is not left behind. The welcome Mod Discussion is part of install only.
 
 ## Permissions
 
 | Permission | Why |
 | --- | --- |
-| Reddit API, as the app account | Read the community's top posts, create the daily post, and pin it when a moderator asks. The app account is a moderator of the community because installing the app adds it. `scope` is `user` because Devvit treats the old `moderator` scope as `user`. Posts are still submitted as the app, not as the moderator who clicked the menu. |
-| Redis | The daily set, each player's score and streak, today's leaderboard, and the id of today's post. |
+| Reddit API, as the app account | Read the community's top posts, create the daily post, pin it when a moderator asks, and send one mods-only welcome in Mod Discussions on first install. The app account is a moderator of the community because installing the app adds it. `scope` is `user` because Devvit treats the old `moderator` scope as `user`. Posts are still submitted as the app, not as the moderator who clicked the menu. |
+| Redis | The daily set, each player's score and streak, today's leaderboard, the id of today's post, and a flag that the install welcome was sent. |
 | HTTP fetch | Off. The app does not contact any host outside Reddit. |
 | Media uploads, payments, realtime | Off. Thumbnails are Reddit image URLs already on the post. The app does not upload media. |
 
@@ -133,6 +135,6 @@ The inline scroll trap from the v0.0.2 review is fixed. The default entry fits i
 - **Needs real posts to play.** The game needs a community with at least 11 SFW posts that have different scores. A brand-new or empty test subreddit shows a short inline note ("Not enough posts for today’s puzzle.") and **See details** opens the full explanation ("0 posts qualified, and the game needs 11 with different scores…") in expanded mode. That empty state is by design. It was confirmed live on the test sub. We did not create filler posts or votes to force a game.
 - **Gameplay tests.** `src/runtime/gameplay.e2e.test.ts` drives the same functions `/api/state` and `/api/guess` call (`currentView`, `guessView`) against an in-memory Redis and a fake Reddit client with 15 posts. It checks a full 10-guess run and its score, that the unrevealed score is not sent early, that a second play the same day is refused, that the streak grows across consecutive dates and resets after a gap, that the leaderboard ranks by points then earlier finish, that logged-out viewers cannot save guesses, and auto-widen (month to year to all time, the empty state when all time is short, and identical picks for the same date). Pure tests for selection, scoring, streaks, boards, settings, and what the inline card hides are in `src/game/*.test.ts`.
 - No HTTP allow-list, no external requests, no payments, no AI or language model
-- Redis: `puzzle:{date}` (the daily set), `play:{date}:{userId}` (that player's score), `streak:{userId}`, `board:{date}` (the same scores, for the top five), `post:{date}` (the post id). Daily keys expire after 30 days. Locks and a 10-minute "not enough posts" marker are the only other keys
-- The app does not remove, approve, ban, vote, or comment
+- Redis: `puzzle:{date}` (the daily set), `play:{date}:{userId}` (that player's score), `streak:{userId}`, `board:{date}` (the same scores, for the top five), `post:{date}` (the post id), `welcome:sent` (set after the install Mod Discussion is delivered). Daily keys expire after 30 days. The welcome flag stays for the life of the install. Locks and a 10-minute "not enough posts" marker are the only other keys
+- The app does not remove, approve, ban, vote, or comment. On first install it sends one Mod Discussion to moderators. It does not create or pin a post from the install trigger
 - The copy block is the player's score grid. The app does not post it or call a share API

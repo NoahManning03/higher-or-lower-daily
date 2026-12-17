@@ -25,6 +25,7 @@ import { errorView } from './game/view.ts';
 import { currentView, guessView } from './runtime/play.ts';
 import { createDailyPost } from './runtime/post.ts';
 import { ensureDailySchedule, requestScheduleUpdate } from './runtime/schedule.ts';
+import { sendInstallWelcome } from './runtime/welcome.ts';
 
 const app = new Hono();
 
@@ -116,11 +117,17 @@ app.post('/internal/triggers/on-app-install', async (c) => {
   } catch (error) {
     console.error('Install schedule failed', error instanceof Error ? error.message : 'unknown');
   }
+  try {
+    await sendInstallWelcome();
+  } catch (error) {
+    console.error('Welcome modmail failed', error instanceof Error ? error.message : 'unknown');
+  }
   return c.json<TriggerResponse>({});
 });
 
 app.post('/internal/triggers/on-app-upgrade', async (c) => {
   await c.req.json<OnAppUpgradeRequest>();
+  // The welcome Mod Discussion is sent from the install trigger only.
   try {
     await ensureDailySchedule();
   } catch (error) {
