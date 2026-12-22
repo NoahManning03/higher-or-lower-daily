@@ -42,7 +42,7 @@ function followHostMode(): void {
 }
 
 async function load(): Promise<void> {
-  renderMessage('Loading today’s puzzle…');
+  renderMessage('Loading the puzzle…');
   try {
     render(await postJson('/api/state', {}), false);
   } catch {

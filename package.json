@@ -7,6 +7,7 @@
   "description": "Daily Higher or Lower game built from a community's own top posts.",
   "scripts": {
     "build": "vite build",
+    "preview": "npm run build && node --experimental-strip-types --import ./scripts/preview-register.mjs --no-warnings=ExperimentalWarning scripts/preview.mjs",
     "dev": "devvit playtest",
     "login": "devvit login",
     "test": "npm run test:unit",

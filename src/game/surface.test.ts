@@ -180,6 +180,8 @@ describe('surfaceFor', () => {
     const error = errorView('Could not load the game. Try again in a minute.', NOW, 'example');
     const broken = surfaceFor(error, 'inline');
     assert.equal(broken.notice, error.message);
+    assert.equal(broken.meta, 'r/example');
+    assert.equal(broken.meta.includes('Streak'), false);
     assert.equal(broken.showRefresh, true);
     assert.equal(broken.expandLabel, '');
     assertInlineHidesLongContent(error);
@@ -232,6 +234,25 @@ describe('surfaceFor', () => {
     assert.equal(surfaceFor(view, 'inline').showCards, true);
   });
 
+  it('tells a logged-out player to log in before a practice round', () => {
+    const view = buildView({
+      ...base,
+      status: 'login',
+      puzzle: null,
+      progress: null,
+      message: 'Log in to play a practice round. This community does not have enough posts for today’s puzzle.',
+      leaderboard: [],
+      yourPlace: null,
+      practice: true,
+    });
+    const inline = surfaceFor(view, 'inline');
+    assert.match(inline.notice, /log in to play/i);
+    assert.match(inline.notice, /Practice round/);
+    assert.equal(inline.showGuessButtons, false);
+    assert.equal(inline.expandLabel, 'Why no daily puzzle?');
+    assert.equal(surfaceFor(view, 'expanded').notice, view.message);
+  });
+
   it('lets a finished practice round be replayed without a streak or leaderboard', () => {
     const view = buildView({
       ...base,
@@ -276,6 +297,12 @@ describe('inline entry contract', () => {
     assert.match(index, /mode-inline/);
     assert.match(expanded, /data-entry="expanded"/);
     assert.match(expanded, /mode-expanded/);
+    assert.match(index, /Loading the puzzle/);
+    assert.match(expanded, /Loading the puzzle/);
+    assert.equal(index.includes('today'), false);
+    assert.equal(expanded.includes('today'), false);
+    assert.match(client, /Loading the puzzle/);
+    assert.equal(client.includes('Loading today’s puzzle'), false);
   });
 
   it('does not trap feed scrolling in the inline stylesheet or client', () => {

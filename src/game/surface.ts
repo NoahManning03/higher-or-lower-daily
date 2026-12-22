@@ -41,6 +41,7 @@ export type Surface = {
 
 const INLINE_UNAVAILABLE = 'Not enough posts for today’s puzzle.';
 const INLINE_PRACTICE = 'Practice round · made-up sample posts and scores.';
+const INLINE_PRACTICE_LOGIN = 'Practice round · log in to play the sample posts.';
 
 export function surfaceFor(view: GameView, mode: SurfaceMode): Surface {
   const playing = view.status === 'ready' && view.anchor !== null && view.challenge !== null;
@@ -72,6 +73,7 @@ export function surfaceFor(view: GameView, mode: SurfaceMode): Surface {
 
 function metaLine(view: GameView, mode: SurfaceMode): string {
   const where = view.subreddit ? `r/${view.subreddit}` : 'This community';
+  if (view.status === 'error') return where;
   if (view.practice) {
     if (mode === 'inline') return `Practice · ${where}`;
     return `${where} · ${view.date} · Practice`;
@@ -83,6 +85,7 @@ function metaLine(view: GameView, mode: SurfaceMode): string {
 
 function inlineNotice(view: GameView, finished: boolean): string {
   if (finished) return '';
+  if (view.practice && view.status === 'login') return INLINE_PRACTICE_LOGIN;
   if (view.practice) return INLINE_PRACTICE;
   if (view.status === 'unavailable') return INLINE_UNAVAILABLE;
   return view.message;
@@ -90,7 +93,7 @@ function inlineNotice(view: GameView, finished: boolean): string {
 
 function expandLabel(view: GameView, playing: boolean, finished: boolean, hasBoard: boolean): string {
   if (view.practice && finished) return 'See practice recap';
-  if (view.practice && playing) return 'Why no daily puzzle?';
+  if (view.practice && (playing || view.status === 'login')) return 'Why no daily puzzle?';
   if (finished) return 'See recap & leaderboard';
   if (playing) return 'Leaderboard';
   if (view.status === 'unavailable') return 'See details';
