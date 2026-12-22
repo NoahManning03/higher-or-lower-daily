@@ -25,6 +25,7 @@ function fallbackText(date: string): string {
     `Higher or Lower for ${date}.`,
     'Open this post in the Reddit app to play. You get one play, the same ten guesses as everyone else, and a score out of 10.',
     'The puzzle uses public post titles and scores from this community. The result you can copy does not include those titles.',
+    'If this community does not yet have 11 eligible posts with different scores, the post offers a practice round with made-up sample posts. Practice does not count toward the daily score.',
   ].join('\n\n');
 }
 

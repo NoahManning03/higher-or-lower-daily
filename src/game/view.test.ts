@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { applyGuess, emptyProgress, judge } from './score.ts';
 import type { Puzzle } from './select.ts';
-import { buildView, notEnoughMessage } from './view.ts';
+import { buildView, notEnoughMessage, practiceMessage } from './view.ts';
 
 const NOW = Date.UTC(2026, 11, 9, 12, 0, 0);
 
@@ -67,5 +67,22 @@ describe('buildView', () => {
     assert.equal(JSON.stringify(closed).includes('1111'), false);
     assert.match(notEnoughMessage(2), /2 posts qualified/);
     assert.match(notEnoughMessage(2), /all time/);
+  });
+
+  it('labels a practice view and keeps the daily explanation', () => {
+    const view = buildView({
+      ...base,
+      status: 'ready',
+      progress: emptyProgress(),
+      practice: true,
+      message: practiceMessage(0, false),
+    });
+    assert.equal(view.practice, true);
+    assert.equal(view.streak, 0);
+    assert.equal(view.leaderboard.length, 0);
+    assert.match(view.message, /practice round/i);
+    assert.match(view.message, /made-up sample posts/);
+    assert.match(view.message, /0 posts qualified/);
+    assert.equal(view.anchor?.title, 'Title 0');
   });
 });

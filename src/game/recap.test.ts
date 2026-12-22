@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { recapText, roundRecaps } from './recap.ts';
+import { practiceRecapText, recapText, roundRecaps } from './recap.ts';
 import type { PuzzlePost } from './select.ts';
 
 function post(id: string, score: number): PuzzlePost {
@@ -36,5 +36,19 @@ describe('recapText', () => {
       result: 'correct',
     });
     assert.equal(rows[1]?.result, 'wrong');
+  });
+
+  it('labels a practice recap and leaves the streak off', () => {
+    const text = practiceRecapText({
+      date: '2026-12-09',
+      points: 6,
+      total: 10,
+      results: ['correct', 'wrong', 'correct', 'correct', 'wrong', 'correct', 'wrong', 'correct', 'correct', 'wrong'],
+    });
+    assert.match(text, /Practice/);
+    assert.match(text, /6\/10/);
+    assert.match(text, /does not count/);
+    assert.equal(text.includes('Streak'), false);
+    assert.equal(text.includes('r/'), false);
   });
 });

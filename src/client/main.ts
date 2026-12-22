@@ -66,6 +66,21 @@ async function guess(choice: 'higher' | 'lower'): Promise<void> {
   }
 }
 
+async function replay(): Promise<void> {
+  if (busy) return;
+  busy = true;
+  const actions = root.querySelectorAll('button');
+  for (const node of actions) node.disabled = true;
+  try {
+    render(await postJson('/api/practice/replay', {}), false);
+  } catch {
+    renderMessage('Could not start another practice round. Try again in a minute.');
+    root.append(button('Refresh', () => void load(), 'secondary'));
+  } finally {
+    busy = false;
+  }
+}
+
 function openExpanded(event: MouseEvent): void {
   try {
     requestExpandedMode(event, EXPANDED_ENTRY, { title: 'Higher or Lower' });
@@ -146,8 +161,14 @@ function render(view: GameView, announce: boolean): void {
   if (surface.leaderboardNote) root.append(paragraph(surface.leaderboardNote, 'muted'));
   if (surface.showLeaderboard) root.append(leaderboard(view));
 
+  if (surface.showReplay) {
+    const replayButton = button('Play again', () => void replay(), surface.showGuessButtons ? 'secondary' : undefined);
+    replayButton.classList.add('wide');
+    root.append(replayButton);
+  }
+
   if (surface.expandLabel) {
-    const node = button(surface.expandLabel, openExpanded, surface.showGuessButtons ? 'secondary' : undefined);
+    const node = button(surface.expandLabel, openExpanded, surface.showGuessButtons || surface.showReplay ? 'secondary' : undefined);
     node.classList.add('wide');
     root.append(node);
   }

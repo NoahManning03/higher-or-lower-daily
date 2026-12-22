@@ -22,7 +22,7 @@ import {
   parseHour,
 } from './game/settings.ts';
 import { errorView } from './game/view.ts';
-import { currentView, guessView } from './runtime/play.ts';
+import { currentView, guessView, replayPractice } from './runtime/play.ts';
 import { createDailyPost } from './runtime/post.ts';
 import { ensureDailySchedule, requestScheduleUpdate } from './runtime/schedule.ts';
 import { sendInstallWelcome } from './runtime/welcome.ts';
@@ -50,6 +50,16 @@ app.post('/api/guess', async (c) => {
   } catch (error) {
     console.error('Could not save a guess', error instanceof Error ? error.message : 'unknown');
     return c.json(errorView('Could not save that guess. Try again in a minute.', Date.now(), context.subredditName));
+  }
+});
+
+app.post('/api/practice/replay', async (c) => {
+  await c.req.json().catch(() => ({}));
+  try {
+    return c.json(await replayPractice(Date.now()));
+  } catch (error) {
+    console.error('Could not restart practice', error instanceof Error ? error.message : 'unknown');
+    return c.json(errorView('Could not start another practice round. Try again in a minute.', Date.now(), context.subredditName));
   }
 });
 

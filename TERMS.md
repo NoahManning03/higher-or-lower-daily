@@ -12,7 +12,7 @@ Install the app only if you are allowed to moderate the community and to install
 
 ## One play a day
 
-Each logged-in person gets one run of a UTC date's puzzle. Refreshing does not start a new one. The streak counts UTC dates. Missing a day resets it. A community that does not have enough eligible posts will see an explanation instead of a puzzle.
+Each logged-in person gets one run of a UTC date's puzzle. Refreshing does not start a new one. The streak counts UTC dates. Missing a day resets it. A community that does not have enough eligible posts gets a practice round with made-up sample posts, plus an explanation of what the daily puzzle needs. Practice can be replayed and does not count as the daily run.
 
 ## No guarantee
 

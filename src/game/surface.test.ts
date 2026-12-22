@@ -4,7 +4,7 @@ import { describe, it } from 'node:test';
 import { applyGuess, emptyProgress, judge } from './score.ts';
 import type { Puzzle } from './select.ts';
 import { surfaceFor } from './surface.ts';
-import { buildView, errorView, notEnoughMessage, type GameView } from './view.ts';
+import { buildView, errorView, notEnoughMessage, practiceMessage, type GameView } from './view.ts';
 
 const NOW = Date.UTC(2026, 11, 9, 12, 0, 0);
 
@@ -183,6 +183,62 @@ describe('surfaceFor', () => {
     assert.equal(broken.showRefresh, true);
     assert.equal(broken.expandLabel, '');
     assertInlineHidesLongContent(error);
+  });
+
+  it('labels a practice round inline and keeps the daily explanation for expanded mode', () => {
+    const message = practiceMessage(0, false);
+    const view = buildView({
+      ...base,
+      status: 'ready',
+      progress: emptyProgress(),
+      message,
+      leaderboard: [],
+      yourPlace: null,
+      practice: true,
+    });
+    const inline = surfaceFor(view, 'inline');
+    assert.equal(inline.notice, 'Practice round · made-up sample posts and scores.');
+    assert.equal(inline.notice.length < 80, true);
+    assert.match(inline.meta, /Practice/);
+    assert.equal(inline.meta.includes('Streak'), false);
+    assert.equal(inline.showCards, true);
+    assert.equal(inline.showGuessButtons, true);
+    assert.equal(inline.expandLabel, 'Why no daily puzzle?');
+    assert.equal(inline.showReplay, false);
+    assert.equal(inline.leaderboardNote, '');
+    assertInlineHidesLongContent(view);
+
+    const expanded = surfaceFor(view, 'expanded');
+    assert.equal(expanded.notice, message);
+    assert.match(expanded.notice, /0 posts qualified/);
+    assert.match(expanded.notice, /needs 11 with different scores/);
+    assert.match(expanded.meta, /Practice/);
+    assert.equal(expanded.showLeaderboard, false);
+    assert.equal(expanded.leaderboardNote, '');
+  });
+
+  it('lets a finished practice round be replayed without a streak or leaderboard', () => {
+    const view = buildView({
+      ...base,
+      status: 'done',
+      progress: finishedProgress(),
+      message: practiceMessage(4, true),
+      practice: true,
+    });
+    const inline = surfaceFor(view, 'inline');
+    assert.equal(inline.resultLine, 'Practice score 5/10 · does not count');
+    assert.equal(inline.expandLabel, 'See practice recap');
+    assert.equal(inline.showReplay, true);
+    assert.equal(inline.showLeaderboard, false);
+    assertInlineHidesLongContent(view);
+
+    const expanded = surfaceFor(view, 'expanded');
+    assert.equal(expanded.showReplay, true);
+    assert.equal(expanded.showRecap, true);
+    assert.equal(expanded.showRounds, true);
+    assert.equal(expanded.showLeaderboard, false);
+    assert.match(view.recap, /Practice/);
+    assert.equal(view.recap.includes('Streak'), false);
   });
 });
 

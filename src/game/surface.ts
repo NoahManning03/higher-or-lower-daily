@@ -35,14 +35,16 @@ export type Surface = {
   /** Empty when this mode has no button that opens the expanded entry. */
   expandLabel: string;
   showRefresh: boolean;
+  showReplay: boolean;
 };
 
 const INLINE_UNAVAILABLE = 'Not enough posts for today’s puzzle.';
+const INLINE_PRACTICE = 'Practice round · made-up sample posts and scores.';
 
 export function surfaceFor(view: GameView, mode: SurfaceMode): Surface {
   const playing = view.status === 'ready' && view.anchor !== null && view.challenge !== null;
   const finished = view.status === 'done' || view.recap !== '';
-  const hasBoard = view.leaderboard.length > 0 || view.yourPlace !== null;
+  const hasBoard = !view.practice && (view.leaderboard.length > 0 || view.yourPlace !== null);
   const inline = mode === 'inline';
 
   return {
@@ -59,14 +61,19 @@ export function surfaceFor(view: GameView, mode: SurfaceMode): Surface {
     showRecap: !inline && view.recap !== '',
     showRounds: !inline && view.rounds.length > 0,
     showLeaderboard: !inline && hasBoard,
-    leaderboardNote: !inline && playing && !hasBoard ? 'Today’s leaderboard appears after you finish.' : '',
+    leaderboardNote: !inline && playing && !hasBoard && !view.practice ? 'Today’s leaderboard appears after you finish.' : '',
     expandLabel: inline ? expandLabel(view, playing, finished, hasBoard) : '',
     showRefresh: view.status === 'error' || view.status === 'unavailable',
+    showReplay: view.practice && finished,
   };
 }
 
 function metaLine(view: GameView, mode: SurfaceMode): string {
   const where = view.subreddit ? `r/${view.subreddit}` : 'This community';
+  if (view.practice) {
+    if (mode === 'inline') return `Practice · ${where}`;
+    return `${where} · ${view.date} · Practice`;
+  }
   const streak = view.streak > 0 ? `Streak ${view.streak}` : 'No streak yet';
   if (mode === 'inline') return `${streak} · ${where}`;
   return `${where} · ${view.date} · ${streak}`;
@@ -74,11 +81,14 @@ function metaLine(view: GameView, mode: SurfaceMode): string {
 
 function inlineNotice(view: GameView, finished: boolean): string {
   if (finished) return '';
+  if (view.practice) return INLINE_PRACTICE;
   if (view.status === 'unavailable') return INLINE_UNAVAILABLE;
   return view.message;
 }
 
 function expandLabel(view: GameView, playing: boolean, finished: boolean, hasBoard: boolean): string {
+  if (view.practice && finished) return 'See practice recap';
+  if (view.practice && playing) return 'Why no daily puzzle?';
   if (finished) return 'See recap & leaderboard';
   if (playing) return 'Leaderboard';
   if (view.status === 'unavailable') return 'See details';
@@ -87,6 +97,7 @@ function expandLabel(view: GameView, playing: boolean, finished: boolean, hasBoa
 }
 
 function resultLine(view: GameView): string {
+  if (view.practice) return `Practice score ${view.points}/${view.total} · does not count`;
   const streak = view.streak > 0 ? `Streak ${view.streak}` : 'No streak yet';
   return `You scored ${view.points}/${view.total} · ${streak}`;
 }

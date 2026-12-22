@@ -10,7 +10,7 @@ The daily set is 11 posts. The first is the starting card, shown with the score 
 
 The set is chosen once per community per UTC date and stored, so later votes do not change the puzzle and two players cannot get different posts. A player gets one run. Leaving halfway saves the round they are on. Finishing updates a streak when they also finished yesterday (UTC). The recap opens from the feed card and lists the posts. The block they can copy does not include titles or the community's scores.
 
-If the community does not have 11 eligible posts with different scores in the month, the year, or all time, the post says so instead of showing an empty game.
+If the community does not have 11 eligible posts with different scores in the month, the year, or all time, the post offers a practice round instead of a dead end. The practice round uses 11 made-up sample posts and scores bundled with the app. It is labeled as practice, it is not built from Reddit posts, and it can be replayed. Practice results do not change streaks, the leaderboard, stored daily results, or the locked daily puzzle. The post still says why the real daily puzzle is unavailable and what it needs. As soon as the community qualifies, the real puzzle is used.
 
 ## For moderators
 
@@ -29,7 +29,7 @@ The game works if you change nothing. Auto-post is off, the lookback is the past
 | Minimum score | 1 | Posts below this score are skipped. |
 | Flairs to skip | Empty | Comma-separated flair text. Exact match, ignoring case. |
 
-A puzzle that is already saved for today is kept, so a settings change does not swap the posts out from under people who have started. The new settings apply the next time a puzzle is built. A community that was short on posts is checked again after about 10 minutes, or immediately if the lookback, minimum score, or flair list changed.
+A puzzle that is already saved for today is kept, so a settings change does not swap the posts out from under people who have started. The new settings apply the next time a puzzle is built. A community that was short on posts is checked again after about 10 minutes, or immediately if the lookback, minimum score, or flair list changed. Until then, players can use the practice round.
 
 Auto-post stays off until you turn it on. Turning it on or changing the hour replaces the previous daily schedule. Install and upgrade do the same check, so an old schedule is not left behind. The welcome Mod Discussion is part of install only.
 
@@ -38,7 +38,7 @@ Auto-post stays off until you turn it on. Turning it on or changing the hour rep
 | Permission | Why |
 | --- | --- |
 | Reddit API, as the app account | Read the community's top posts, create the daily post, pin it when a moderator asks, and send one mods-only welcome in Mod Discussions on first install. The app account is a moderator of the community because installing the app adds it. `scope` is `user` because Devvit treats the old `moderator` scope as `user`. Posts are still submitted as the app, not as the moderator who clicked the menu. |
-| Redis | The daily set, each player's score and streak, today's leaderboard, the id of today's post, and a flag that the install welcome was sent. |
+| Redis | The daily set, each player's score and streak, today's leaderboard, a separate practice-round score, the id of today's post, and a flag that the install welcome was sent. |
 | HTTP fetch | Off. The app does not contact any host outside Reddit. |
 | Media uploads, payments, realtime | Off. Thumbnails are Reddit image URLs already on the post. The app does not upload media. |
 
@@ -75,7 +75,7 @@ These are the limits hit while building against Devvit 0.15.7. They are why the 
 
 3. **Score is net score.** `Post.score` is documented as upvotes minus downvotes, or `0` when the score is unavailable. The Post model has no separate upvote count, downvote count, or `ups` field. The game compares `score` and shows that number. The default minimum of 1 skips a `0`, because a missing score and a true zero look the same.
 
-4. **Ties are not a guess.** Two posts with the same score are not both kept. If that leaves fewer than 11 posts, the puzzle does not run.
+4. **Ties are not a guess.** Two posts with the same score are not both kept. If that leaves fewer than 11 posts, the daily puzzle does not run and the post offers the practice round.
 
 5. **Thumbnails.** `Post.thumbnail` is `undefined` when Reddit sent a placeholder such as `self`, `default`, `nsfw`, or `spoiler`. The app does not call `getEnrichedThumbnail()`. That call is an extra request per post, it throws when there is no thumbnail, and for NSFW media it can return a blurred preview. HTTP fetch is disabled, so the server never downloads the image. The webview is given the URL only when the host is `i.redd.it`, `preview.redd.it`, `external-preview.redd.it`, or a `thumbs.redditmedia.com` host. If the client refuses the image, the title still shows. Spoiler posts stay in the game, but their image is not shown.
 
@@ -83,7 +83,7 @@ These are the limits hit while building against Devvit 0.15.7. They are why the 
 
 7. **Removed posts.** `Post.removed` is the flag the selector uses. Whether a removed post appears in the listing at all depends on the account making the call. Menu actions and the scheduler run as the app account, which is a moderator, so removals can be flagged and skipped. The deprecated `permissions.reddit.scope` value `"moderator"` is treated as `"user"` by the config schema. This app sets `"user"` and does not set `asUser`, so `submitCustomPost` still runs as the app account.
 
-8. **NSFW.** Posts with `Post.nsfw` are skipped, along with spam and quarantined posts. A community whose top posts are all marked NSFW will see the "not enough posts" message. That is intentional.
+8. **NSFW.** Posts with `Post.nsfw` are skipped, along with spam and quarantined posts. A community whose top posts are all marked NSFW will get the practice round and the "not enough posts" explanation. That is intentional.
 
 9. **Sticky slots.** `post.sticky()` with no position uses the bottom-most free slot. Slots 1 and 2 are the community pins. Slots 3 and 4 are profile pins. If both community slots are full, sticky throws and the post remains.
 
@@ -123,18 +123,18 @@ npx devvit publish --public
 
 ## Changes for review
 
-The inline scroll trap from the v0.0.2 review is fixed. The default entry fits in the 360px inline height and no longer scrolls inside the post: `src/client/styles.css` sets `overflow: visible` on the inline card, and the only `overflow: auto` is on the expanded entry. The recap, the posts-and-scores list, and the leaderboard moved to expanded mode. On a finished game the card shows one line, such as "You scored 7/10 · Streak 3", and a **See recap & leaderboard** button. That button calls `requestExpandedMode` from the click handler and opens the `expanded` entry. Loading, playing (including the correct or not-quite banner), the empty "not enough posts" state, and errors stay inside the inline height as well.
+The inline scroll trap from the v0.0.2 review is fixed. The default entry fits in the 360px inline height and no longer scrolls inside the post: `src/client/styles.css` sets `overflow: visible` on the inline card, and the only `overflow: auto` is on the expanded entry. The recap, the posts-and-scores list, and the leaderboard moved to expanded mode. On a finished game the card shows one line, such as "You scored 7/10 · Streak 3", and a **See recap & leaderboard** button. That button calls `requestExpandedMode` from the click handler and opens the `expanded` entry. Loading, playing (including the correct or not-quite banner), the practice round, and errors stay inside the inline height as well. The inline practice card shows a short label. The full "not enough posts" explanation opens in expanded mode.
 
 ## For reviewers
 
 - App name: `sub-higher-lower` (display name: Higher or Lower)
 - Server entry: `src/index.ts`, built to `dist/server/index.cjs`
 - Post web view: `src/client/`, built to `dist/client`. `index.html` is the inline `default` entry and `expanded.html` is the `expanded` entry. No remote fonts, scripts, or CSS
-- **Inline and expanded.** The feed uses the `default` entry at 360px. It shows the title, the score, one meta line, and the two posts with Higher and Lower while the game is in progress. It does not set `overflow: auto` or `overflow: scroll` on `html`, `body`, or `main`, and it does not use `touch-action: none` or `overscroll-behavior: none`. When the game is over, **See recap & leaderboard** calls `requestExpandedMode` for the `expanded` entry. While a game is in progress, **Leaderboard** opens that same entry. The empty state uses **See details** for the full moderator note. The expanded view may scroll. It shows the game when it is not finished, the recap and copy button, the posts-and-scores list, and the leaderboard.
+- **Inline and expanded.** The feed uses the `default` entry at 360px. It shows the title, the score, one meta line, and the two posts with Higher and Lower while the game is in progress. It does not set `overflow: auto` or `overflow: scroll` on `html`, `body`, or `main`, and it does not use `touch-action: none` or `overscroll-behavior: none`. When the game is over, **See recap & leaderboard** calls `requestExpandedMode` for the `expanded` entry. While a game is in progress, **Leaderboard** opens that same entry. A practice round uses **Why no daily puzzle?** for the full moderator note. The expanded view may scroll. It shows the game when it is not finished, the recap and copy button, the posts-and-scores list, and the leaderboard.
 - Config: `devvit.json`
-- **Needs real posts to play.** The game needs a community with at least 11 SFW posts that have different scores. A brand-new or empty test subreddit shows a short inline note ("Not enough posts for today’s puzzle.") and **See details** opens the full explanation ("0 posts qualified, and the game needs 11 with different scores…") in expanded mode. That empty state is by design. It was confirmed live on the test sub. We did not create filler posts or votes to force a game.
-- **Gameplay tests.** `src/runtime/gameplay.e2e.test.ts` drives the same functions `/api/state` and `/api/guess` call (`currentView`, `guessView`) against an in-memory Redis and a fake Reddit client with 15 posts. It checks a full 10-guess run and its score, that the unrevealed score is not sent early, that a second play the same day is refused, that the streak grows across consecutive dates and resets after a gap, that the leaderboard ranks by points then earlier finish, that logged-out viewers cannot save guesses, and auto-widen (month to year to all time, the empty state when all time is short, and identical picks for the same date). Pure tests for selection, scoring, streaks, boards, settings, and what the inline card hides are in `src/game/*.test.ts`.
+- **Needs real posts for the daily puzzle.** The daily game needs a community with at least 11 SFW posts that have different scores. A brand-new or empty test subreddit offers a labeled practice round with made-up sample posts. The inline card says it is practice. **Why no daily puzzle?** opens the full explanation ("0 posts qualified, and the game needs 11 with different scores…") in expanded mode. Practice does not write the daily puzzle, daily scores, streaks, or the leaderboard. When the community later qualifies, the real puzzle is used.
+- **Gameplay tests.** `src/runtime/gameplay.e2e.test.ts` drives the same functions `/api/state` and `/api/guess` call (`currentView`, `guessView`) against an in-memory Redis and a fake Reddit client with 15 posts. It checks a full 10-guess run and its score, that the unrevealed score is not sent early, that a second play the same day is refused, that the streak grows across consecutive dates and resets after a gap, that the leaderboard ranks by points then earlier finish, that logged-out viewers cannot save guesses, and auto-widen (month to year to all time, a practice round when all time is short, and identical picks for the same date). Practice tests check that a short community can finish and replay the sample round without writing daily keys, and that a later qualifying listing switches to the real puzzle. Pure tests for selection, scoring, streaks, boards, settings, practice samples, and what the inline card hides are in `src/game/*.test.ts`.
 - No HTTP allow-list, no external requests, no payments, no AI or language model
-- Redis: `puzzle:{date}` (the daily set), `play:{date}:{userId}` (that player's score), `streak:{userId}`, `board:{date}` (the same scores, for the top five), `post:{date}` (the post id), `welcome:sent` (set after the install Mod Discussion is delivered). Daily keys expire after 30 days. The welcome flag stays for the life of the install. Locks and a 10-minute "not enough posts" marker are the only other keys
+- Redis: `puzzle:{date}` (the daily set), `play:{date}:{userId}` (that player's score), `practice:{date}:{userId}` (that player's practice round, kept apart from the daily score), `streak:{userId}`, `board:{date}` (the same scores, for the top five), `post:{date}` (the post id), `welcome:sent` (set after the install Mod Discussion is delivered). Daily keys expire after 30 days. The welcome flag stays for the life of the install. Locks and a 10-minute "not enough posts" marker are the only other keys
 - The app does not remove, approve, ban, vote, or comment. On first install it sends one Mod Discussion to moderators. It does not create or pin a post from the install trigger
 - The copy block is the player's score grid. The app does not post it or call a share API
