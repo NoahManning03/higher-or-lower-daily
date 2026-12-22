@@ -27,6 +27,7 @@ To label the top five on the leaderboard, the app reads the current username for
 Reddit-hosted Redis for that installation holds:
 
 - the daily set: post id, title, score, permalink, and thumbnail URL for the 11 posts
+- a marker for each UTC date saying whether that date stored a real puzzle or only a practice round
 - a player's score for a date, keyed by user id: how many they got right, each guess outcome, and whether they finished
 - a player's practice-round progress for a date, keyed separately by user id, used only when the community cannot build a daily puzzle
 - a streak, keyed by user id: the current count, the best count, and the last UTC date they finished
@@ -46,7 +47,7 @@ Thumbnail images, when shown, are loaded by the Reddit client from Reddit's own 
 
 ## How long data lasts
 
-The daily set, the day's scores, practice-round progress, the leaderboard, and the saved post id expire 30 days after they are written. A streak expires 30 days after the last finish. A short "not enough posts" note expires after about 10 minutes so the app can try again. The welcome flag stays until the app is uninstalled.
+The daily set, the day's scores, practice-round progress, the leaderboard, and the saved post id expire 30 days after they are written. A streak expires 30 days after the last finish. A short "not enough posts" note expires after about 10 minutes so the app can try again. The date marker that distinguishes a real puzzle from a practice-only post, and the welcome flag, stay until the app is uninstalled.
 
 Uninstalling the app removes it from the community. Moderators can uninstall it at any time from the community's app settings. Reddit may keep the install settings and the posts the app already created under Reddit's own retention. Uninstalling does not delete those posts.
 

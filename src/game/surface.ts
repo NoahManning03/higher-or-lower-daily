@@ -36,6 +36,7 @@ export type Surface = {
   expandLabel: string;
   showRefresh: boolean;
   showReplay: boolean;
+  showCountdown: boolean;
 };
 
 const INLINE_UNAVAILABLE = 'Not enough posts for today’s puzzle.';
@@ -65,6 +66,7 @@ export function surfaceFor(view: GameView, mode: SurfaceMode): Surface {
     expandLabel: inline ? expandLabel(view, playing, finished, hasBoard) : '',
     showRefresh: view.status === 'error' || view.status === 'unavailable',
     showReplay: view.practice && finished,
+    showCountdown: view.showCountdown,
   };
 }
 

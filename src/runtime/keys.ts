@@ -4,6 +4,8 @@ export const APPLY_SCHEDULE_JOB = 'apply-schedule';
 export const KEYS = {
   puzzle: (date: string) => `puzzle:${date}`,
   miss: (date: string, fingerprint: string) => `puzzle:${date}:miss:${fingerprint}`,
+  /** Survives puzzle expiry so an old post can tell a real daily set from a practice-only date. */
+  kind: (date: string) => `puzzle:${date}:kind`,
   play: (date: string, userId: string) => `play:${date}:${userId}`,
   practice: (date: string, userId: string) => `practice:${date}:${userId}`,
   streak: (userId: string) => `streak:${userId}`,

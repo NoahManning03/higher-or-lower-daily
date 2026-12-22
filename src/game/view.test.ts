@@ -67,6 +67,8 @@ describe('buildView', () => {
     assert.equal(JSON.stringify(closed).includes('1111'), false);
     assert.match(notEnoughMessage(2), /2 posts qualified/);
     assert.match(notEnoughMessage(2), /all time/);
+    assert.match(notEnoughMessage(2, '2026-12-09'), /puzzle on 2026-12-09/);
+    assert.equal(notEnoughMessage(2, '2026-12-09').includes("today's"), false);
   });
 
   it('labels a practice view and keeps the daily explanation', () => {
@@ -84,5 +86,20 @@ describe('buildView', () => {
     assert.match(view.message, /made-up sample posts/);
     assert.match(view.message, /0 posts qualified/);
     assert.equal(view.anchor?.title, 'Title 0');
+    assert.equal(view.showCountdown, true);
+  });
+
+  it('uses older-post practice wording and hides the countdown', () => {
+    const view = buildView({
+      ...base,
+      status: 'ready',
+      progress: emptyProgress(),
+      practice: true,
+      showCountdown: false,
+      message: practiceMessage(0, false, '2026-12-09'),
+    });
+    assert.equal(view.showCountdown, false);
+    assert.match(view.message, /puzzle on 2026-12-09/);
+    assert.equal(view.message.includes("today's"), false);
   });
 });

@@ -215,6 +215,21 @@ describe('surfaceFor', () => {
     assert.match(expanded.meta, /Practice/);
     assert.equal(expanded.showLeaderboard, false);
     assert.equal(expanded.leaderboardNote, '');
+    assert.equal(inline.showCountdown, true);
+  });
+
+  it('hides the countdown on an older practice post', () => {
+    const view = buildView({
+      ...base,
+      status: 'ready',
+      progress: emptyProgress(),
+      message: practiceMessage(0, false, '2026-12-09'),
+      practice: true,
+      showCountdown: false,
+    });
+    assert.equal(surfaceFor(view, 'inline').showCountdown, false);
+    assert.equal(surfaceFor(view, 'expanded').showCountdown, false);
+    assert.equal(surfaceFor(view, 'inline').showCards, true);
   });
 
   it('lets a finished practice round be replayed without a streak or leaderboard', () => {

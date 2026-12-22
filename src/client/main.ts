@@ -179,6 +179,11 @@ function render(view: GameView, announce: boolean): void {
 function appendMeta(surface: Surface, view: GameView): void {
   const meta = document.createElement('p');
   meta.className = 'meta muted';
+  if (!surface.showCountdown) {
+    meta.textContent = surface.meta;
+    root.append(meta);
+    return;
+  }
   const countdown = document.createElement('span');
   if (surface.mode === 'inline') {
     meta.append(countdown, document.createTextNode(` · ${surface.meta}`));
