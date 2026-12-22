@@ -115,7 +115,7 @@ npx devvit playtest        # uses the dev subreddit in devvit.json
 npm run preview            # local browser preview; Reddit and Redis are faked
 ```
 
-`npm run preview` builds the post, then serves it at `http://127.0.0.1:4173/`. It uses the real game logic. Only Reddit and Redis are replaced, by in-memory fakes in `scripts/`. That preview is not part of the published app. The default scenario is a practice round. Switch scenarios with `POST /preview/scenario`.
+`npm run preview` builds the post, then serves it at `http://127.0.0.1:4173/`. It uses the real game logic. Only Reddit and Redis are replaced, by in-memory fakes in `scripts/`. That preview is not part of the published app. The default scenario is a practice round. Switch scenarios with `POST /preview/scenario` and a JSON body whose `name` is `practice`, `real`, `real-long-title`, `real-ties`, `logged-out`, `older-practice`, or `older-real`. `older-real` opens yesterday's real puzzle after one saved guess, so the post should stay closed.
 
 `npm run type-check` checks the server with the default TypeScript config and the post with `tsconfig.client.json`. The client config sets the `browser` condition so `@devvit/web/client` resolves to the web-view build.
 

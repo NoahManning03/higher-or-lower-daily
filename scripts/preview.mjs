@@ -66,6 +66,17 @@ async function applyScenario(name) {
     context.postData = { puzzleDate: date };
     await redis.set(`puzzle:${date}:kind`, 'practice:0');
   }
+
+  if (name === 'older-real') {
+    const date = yesterdayUtc();
+    const yesterdayMs = Date.parse(`${date}T12:00:00.000Z`);
+    context.postData = { puzzleDate: date };
+    const started = await currentView(yesterdayMs);
+    if (started.practice || started.status !== 'ready') {
+      throw new Error('older-real scenario did not build a real puzzle');
+    }
+    await guessView('higher', yesterdayMs + 1000);
+  }
 }
 
 const SHIM = `<script>
@@ -187,5 +198,5 @@ const server = createServer(async (req, res) => {
 await applyScenario('practice');
 server.listen(PORT, '127.0.0.1', () => {
   console.log(`Preview: http://127.0.0.1:${PORT}/`);
-  console.log('Scenarios: POST /preview/scenario {"name":"practice"|"real"|"real-long-title"|"real-ties"|"logged-out"|"older-practice"}');
+  console.log('Scenarios: POST /preview/scenario {"name":"practice"|"real"|"real-long-title"|"real-ties"|"logged-out"|"older-practice"|"older-real"}');
 });
