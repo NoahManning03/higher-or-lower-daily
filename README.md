@@ -89,7 +89,7 @@ These are the limits hit while building against Devvit 0.15.7. They are why the 
 
 9. **Sticky slots.** `post.sticky()` with no position uses the bottom-most free slot. Slots 1 and 2 are the community pins. Slots 3 and 4 are profile pins. If both community slots are full, sticky throws and the post remains.
 
-10. **Inline height.** `styles.height` must be from 72 to 512 pixels. The default entry uses 360 so the feed card stays under the tall maximum. That card does not scroll. Post titles are clamped to three lines, and the recap, the posts-and-scores list, and the leaderboard open in the `expanded` entry. Reddit ignores the inline height when an entry is expanded. The expanded entry uses the tall height and may scroll.
+10. **Inline height.** `styles.height` must be from 72 to 512 pixels. The default entry uses 360 so the feed card stays under the tall maximum. That card does not scroll. Post titles are clamped to four lines, and the recap, the posts-and-scores list, and the leaderboard open in the `expanded` entry. Reddit ignores the inline height when an entry is expanded. The expanded entry uses the tall height and may scroll.
 
 11. **Scheduler resolution.** The daily job is a five-field cron at minute 0 of the chosen UTC hour. Moderators pick an hour, not a minute.
 

@@ -63,8 +63,8 @@ html.mode-inline body {
 }
 
 html.mode-inline main {
-  gap: 6px;
-  padding: 8px 8px 10px;
+  gap: 4px;
+  padding: 6px 8px;
 }
 
 html.mode-expanded,
@@ -156,7 +156,7 @@ html.mode-inline .banner {
 
 html.mode-inline .card {
   gap: 6px;
-  padding: 6px;
+  padding: 5px 6px;
 }
 
 .card div {
@@ -196,7 +196,7 @@ html.mode-inline .card .cue {
 
 html.mode-inline .title {
   display: -webkit-box;
-  -webkit-line-clamp: 3;
+  -webkit-line-clamp: 4;
   -webkit-box-orient: vertical;
   overflow: hidden;
   font-size: 13px;
