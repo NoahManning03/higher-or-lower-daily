@@ -89,7 +89,7 @@ These are the limits hit while building against Devvit 0.15.7. They are why the 
 
 9. **Sticky slots.** `post.sticky()` with no position uses the bottom-most free slot. Slots 1 and 2 are the community pins. Slots 3 and 4 are profile pins. If both community slots are full, sticky throws and the post remains.
 
-10. **Inline height.** `styles.height` must be from 72 to 512 pixels. The default entry uses 360 so the feed card stays under the tall maximum. That card does not scroll. Post titles are clamped to four lines, and the recap, the posts-and-scores list, and the leaderboard open in the `expanded` entry. Reddit ignores the inline height when an entry is expanded. The expanded entry uses the tall height and may scroll.
+10. **Inline height.** `styles.height` must be from 72 to 512 pixels. The default entry uses 360 so the feed card stays under the tall maximum. That card does not scroll. Post titles start at a four-line clamp and drop lines if needed so the card stays inside 360px, and the recap, the posts-and-scores list, and the leaderboard open in the `expanded` entry. Reddit ignores the inline height when an entry is expanded. The expanded entry uses the tall height and may scroll.
 
 11. **Scheduler resolution.** The daily job is a five-field cron at minute 0 of the chosen UTC hour. Moderators pick an hour, not a minute.
 
@@ -115,7 +115,7 @@ npx devvit playtest        # uses the dev subreddit in devvit.json
 npm run preview            # local browser preview; Reddit and Redis are faked
 ```
 
-`npm run preview` builds the post, then serves it at `http://127.0.0.1:4173/`. It uses the real game logic. Only Reddit and Redis are replaced, by in-memory fakes in `scripts/`. That preview is not part of the published app. The default scenario is a practice round. Switch scenarios with `POST /preview/scenario` and a JSON body whose `name` is `practice`, `real`, `real-long-title`, `real-ties`, `logged-out`, `older-practice`, or `older-real`. `older-real` opens yesterday's real puzzle after one saved guess, so the post should stay closed.
+`npm run preview` builds the post, then serves it at `http://127.0.0.1:4173/`. It uses the real game logic. Only Reddit and Redis are replaced, by in-memory fakes in `scripts/`. That preview is not part of the published app. The default scenario is a practice round. Switch scenarios with `POST /preview/scenario` and a JSON body whose `name` is `practice`, `practice-long-title`, `real`, `real-long-title`, `real-ties`, `logged-out`, `older-practice`, or `older-real`. `practice-long-title` and `real-long-title` use 300-character titles on both cards. `older-real` opens yesterday's real puzzle after one saved guess, so the post should stay closed.
 
 `npm run type-check` checks the server with the default TypeScript config and the post with `tsconfig.client.json`. The client config sets the `browser` condition so `@devvit/web/client` resolves to the web-view build.
 

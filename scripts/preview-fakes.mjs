@@ -37,14 +37,22 @@ function fakePost(id, score, title, ageDays = 2) {
   };
 }
 
+/** Reddit's title limit, and the limit this app keeps after cleaning. */
+export const TITLE_MAX = 300;
+
+export function maxLengthTitle(seed) {
+  const chunk = `${seed} title keeps going with more words so the inline card has to wrap across several lines `;
+  let text = '';
+  while (text.length < TITLE_MAX) text += chunk;
+  return text.slice(0, TITLE_MAX);
+}
+
 export function qualifyingPosts(longTitle = false) {
   return Array.from({ length: 15 }, (_item, index) =>
     fakePost(
       `p${String(index).padStart(2, '0')}`,
       (index + 1) * 37,
-      longTitle && index === 0
-        ? 'A very long community title that keeps going so the card has to wrap across more than two lines without hiding the score or the guess buttons from the player'
-        : `Community post ${index + 1}`,
+      longTitle ? maxLengthTitle(`Community post ${index + 1}`) : `Community post ${index + 1}`,
     ),
   );
 }

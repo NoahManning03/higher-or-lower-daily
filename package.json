@@ -8,6 +8,7 @@
   "scripts": {
     "build": "vite build",
     "preview": "npm run build && node --experimental-strip-types --import ./scripts/preview-register.mjs --no-warnings=ExperimentalWarning scripts/preview.mjs",
+    "test:layout": "npm run build && node scripts/check-inline-layout.mjs",
     "dev": "devvit playtest",
     "login": "devvit login",
     "test": "npm run test:unit",
@@ -29,6 +30,7 @@
   "devDependencies": {
     "@types/node": "^24.13.3",
     "esbuild": "0.28.2",
+    "puppeteer-core": "^24.43.1",
     "typescript": "6.0.3",
     "vite": "8.4.2"
   },

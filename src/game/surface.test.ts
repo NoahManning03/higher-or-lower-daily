@@ -324,6 +324,8 @@ describe('inline entry contract', () => {
     assert.match(client, /requestExpandedMode\(event, EXPANDED_ENTRY/);
     assert.match(client, /details\.open = true/);
     assert.match(client, /practiceCueIcon/);
+    assert.match(client, /fitInlineCard/);
+    assert.match(client, /INLINE_HEIGHT = 360/);
     assert.match(css, /-webkit-line-clamp:\s*4/);
     assert.match(css, /display:\s*list-item/);
   });

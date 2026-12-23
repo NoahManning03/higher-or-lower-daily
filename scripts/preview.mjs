@@ -12,6 +12,7 @@ import { errorView } from '../src/game/view.ts';
 import { currentView, guessView, replayPractice } from '../src/runtime/play.ts';
 import {
   context,
+  maxLengthTitle,
   qualifyingPosts,
   redis,
   setCommunity,
@@ -33,6 +34,7 @@ const control = {
   delayMs: 0,
   failNext: false,
 };
+let maxTitles = false;
 
 function yesterdayUtc() {
   return new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
@@ -48,8 +50,9 @@ async function applyScenario(name) {
   context.postId = undefined;
   context.postData = undefined;
   context.subredditName = 'quietclub';
+  maxTitles = name === 'real-long-title' || name === 'practice-long-title';
 
-  if (name === 'practice' || name === 'logged-out' || name === 'older-practice') {
+  if (name === 'practice' || name === 'practice-long-title' || name === 'logged-out' || name === 'older-practice') {
     setCommunity([]);
   } else if (name === 'real-long-title') {
     setCommunity(qualifyingPosts(true));
@@ -102,19 +105,34 @@ async function readBody(req) {
   return Buffer.concat(chunks).toString('utf8');
 }
 
+function withMaxTitles(view) {
+  if (!maxTitles || !view || typeof view !== 'object') return view;
+  const next = { ...view };
+  if (next.anchor) next.anchor = { ...next.anchor, title: maxLengthTitle('Current post') };
+  if (next.challenge) next.challenge = { ...next.challenge, title: maxLengthTitle('Next post') };
+  if (Array.isArray(next.rounds)) {
+    next.rounds = next.rounds.map((round, index) => ({
+      ...round,
+      anchorTitle: maxLengthTitle(`Round ${index + 1} current`),
+      nextTitle: maxLengthTitle(`Round ${index + 1} next`),
+    }));
+  }
+  return next;
+}
+
 async function handleApi(pathname, body) {
   if (control.delayMs > 0) await new Promise((resolve) => setTimeout(resolve, control.delayMs));
   if (control.failNext) {
     control.failNext = false;
     throw new Error('preview forced failure');
   }
-  if (pathname === '/api/state') return currentView(Date.now());
+  if (pathname === '/api/state') return withMaxTitles(await currentView(Date.now()));
   if (pathname === '/api/guess') {
     const guess = parseGuess(body?.choice);
     if (!guess) return { statusCode: 400, body: errorView('Choose Higher or Lower.', Date.now(), context.subredditName) };
-    return guessView(guess, Date.now());
+    return withMaxTitles(await guessView(guess, Date.now()));
   }
-  if (pathname === '/api/practice/replay') return replayPractice(Date.now());
+  if (pathname === '/api/practice/replay') return withMaxTitles(await replayPractice(Date.now()));
   return null;
 }
 
@@ -198,5 +216,5 @@ const server = createServer(async (req, res) => {
 await applyScenario('practice');
 server.listen(PORT, '127.0.0.1', () => {
   console.log(`Preview: http://127.0.0.1:${PORT}/`);
-  console.log('Scenarios: POST /preview/scenario {"name":"practice"|"real"|"real-long-title"|"real-ties"|"logged-out"|"older-practice"|"older-real"}');
+  console.log('Scenarios: POST /preview/scenario {"name":"practice"|"practice-long-title"|"real"|"real-long-title"|"real-ties"|"logged-out"|"older-practice"|"older-real"}');
 });

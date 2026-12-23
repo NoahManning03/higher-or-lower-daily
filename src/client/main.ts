@@ -16,6 +16,7 @@ let latest: GameView | null = null;
 applyMode(mode);
 addWebViewModeListener(() => followHostMode());
 window.addEventListener('focus', () => followHostMode());
+window.addEventListener('resize', () => fitInlineCard());
 void load();
 
 function readMode(): SurfaceMode {
@@ -180,6 +181,35 @@ function render(view: GameView, announce: boolean): void {
   }
 
   if (surface.showRefresh) root.append(button('Refresh', () => void load(), 'secondary'));
+  fitInlineCard();
+}
+
+/** Inline post height from devvit.json. The feed card must stay inside this. */
+const INLINE_HEIGHT = 360;
+const TITLE_LINE_STEPS = [4, 3, 2, 1] as const;
+
+/**
+ * Show as many title lines as fit. Start from the four-line clamp, then
+ * drop a line at a time until the inline card is back within 360px.
+ */
+function fitInlineCard(): void {
+  const titles = [...root.querySelectorAll('.title')].filter((node): node is HTMLElement => node instanceof HTMLElement);
+  if (mode !== 'inline') {
+    for (const title of titles) {
+      title.style.removeProperty('-webkit-line-clamp');
+      delete title.dataset.lines;
+    }
+    return;
+  }
+  if (titles.length === 0) return;
+  for (const lines of TITLE_LINE_STEPS) {
+    for (const title of titles) {
+      title.style.webkitLineClamp = String(lines);
+      title.dataset.lines = String(lines);
+    }
+    const height = Math.ceil(Math.max(root.getBoundingClientRect().height, root.scrollHeight));
+    if (height <= INLINE_HEIGHT) return;
+  }
 }
 
 function appendMeta(surface: Surface, view: GameView): void {
