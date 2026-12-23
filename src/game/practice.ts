@@ -30,3 +30,38 @@ export function practicePuzzle(date: string, subreddit: string): Puzzle {
 export function isPracticePuzzle(puzzle: Puzzle): boolean {
   return puzzle.posts.length === PUZZLE_LENGTH && puzzle.posts.every((post, index) => post.id === PRACTICE_POSTS[index]?.id);
 }
+
+/** Small drawing keys for the bundled sample posts. These are not image URLs. */
+export const PRACTICE_CUES = [
+  'bakery',
+  'boat',
+  'library',
+  'bus',
+  'garden',
+  'mugs',
+  'chess',
+  'repair',
+  'choir',
+  'ferry',
+  'paint',
+] as const;
+
+export type PracticeCue = (typeof PRACTICE_CUES)[number];
+
+const CUE_BY_ID: Record<string, PracticeCue> = {
+  'sample-01': 'bakery',
+  'sample-02': 'boat',
+  'sample-03': 'library',
+  'sample-04': 'bus',
+  'sample-05': 'garden',
+  'sample-06': 'mugs',
+  'sample-07': 'chess',
+  'sample-08': 'repair',
+  'sample-09': 'choir',
+  'sample-10': 'ferry',
+  'sample-11': 'paint',
+};
+
+export function practiceCue(id: string): PracticeCue | null {
+  return CUE_BY_ID[id] ?? null;
+}

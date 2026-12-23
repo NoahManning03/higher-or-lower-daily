@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { PUZZLE_LENGTH } from './score.ts';
-import { isPracticePuzzle, PRACTICE_POSTS, practicePuzzle } from './practice.ts';
+import { isPracticePuzzle, PRACTICE_CUES, PRACTICE_POSTS, practiceCue, practicePuzzle } from './practice.ts';
 
 describe('practicePuzzle', () => {
   it('bundles 11 original sample posts with different scores and no Reddit links', () => {
@@ -17,6 +17,9 @@ describe('practicePuzzle', () => {
       assert.equal(post.title.toLowerCase().includes('reddit'), false);
       assert.equal(/u\/|r\//i.test(post.title), false);
       assert.equal(Number.isInteger(post.score) && post.score > 0, true);
+      assert.equal(PRACTICE_CUES.includes(practiceCue(post.id) ?? 'bakery'), true);
+      assert.notEqual(practiceCue(post.id), null);
     }
+    assert.equal(practiceCue('t3_real'), null);
   });
 });

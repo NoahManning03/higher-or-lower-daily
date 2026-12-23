@@ -5,6 +5,7 @@ import { formatScore } from '../game/score.ts';
 import { EXPANDED_ENTRY, surfaceFor, type Surface, type SurfaceMode } from '../game/surface.ts';
 import { formatCountdown } from '../game/time.ts';
 import { isGameView, type GameView, type PublicCard } from '../game/view.ts';
+import { practiceCueIcon } from './cues.ts';
 
 const root = required('#app');
 let timer = 0;
@@ -113,6 +114,9 @@ function render(view: GameView, announce: boolean): void {
   const score = document.createElement('p');
   score.className = 'points';
   score.textContent = surface.scoreLabel;
+  if (view.status === 'ready' || view.status === 'done') {
+    score.setAttribute('aria-label', `Score ${view.points} out of ${view.total}`);
+  }
   header.append(title, score);
   root.append(header);
   appendMeta(surface, view);
@@ -134,7 +138,7 @@ function render(view: GameView, announce: boolean): void {
   }
 
   if (surface.showQuestion) {
-    const question = paragraph('Does the next post have a higher or lower score?', 'muted');
+    const question = paragraph(surface.question, 'question muted');
     root.append(question);
   }
 
@@ -149,6 +153,8 @@ function render(view: GameView, announce: boolean): void {
     );
     root.append(actions);
   }
+
+  if (surface.detail) root.append(paragraph(surface.detail, 'notice'));
 
   if (surface.showRecap && view.recap) {
     const block = document.createElement('pre');
@@ -201,6 +207,7 @@ function appendMeta(surface: Surface, view: GameView): void {
 
 function rounds(view: GameView): HTMLElement {
   const details = document.createElement('details');
+  details.open = true;
   const summary = document.createElement('summary');
   summary.textContent = 'Posts and scores';
   details.append(summary);
@@ -244,6 +251,8 @@ function card(label: string, post: PublicCard, showScore: boolean): HTMLElement 
     image.src = thumbnail;
     image.addEventListener('error', () => image.remove());
     section.append(image);
+  } else if (post.cue) {
+    section.append(practiceCueIcon(post.cue));
   }
   const text = document.createElement('div');
   const name = paragraph(post.title, 'title');

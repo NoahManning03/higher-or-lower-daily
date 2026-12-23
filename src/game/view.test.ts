@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { practicePuzzle } from './practice.ts';
 import { applyGuess, emptyProgress, judge } from './score.ts';
 import type { Puzzle } from './select.ts';
 import { buildView, notEnoughMessage, practiceMessage } from './view.ts';
@@ -41,6 +42,8 @@ describe('buildView', () => {
     assert.equal(view.anchor?.score, 1000);
     assert.equal(view.challenge?.title, 'Title 1');
     assert.equal(view.challenge?.score, null);
+    assert.equal(view.anchor?.cue, null);
+    assert.equal(view.challenge?.cue, null);
     assert.equal(JSON.stringify(view).includes('1111'), false);
     assert.equal(view.rounds.length, 0);
     assert.equal(view.recap, '');
@@ -86,7 +89,20 @@ describe('buildView', () => {
     assert.match(view.message, /made-up sample posts/);
     assert.match(view.message, /0 posts qualified/);
     assert.equal(view.anchor?.title, 'Title 0');
+    assert.equal(view.anchor?.cue, null);
     assert.equal(view.showCountdown, true);
+
+    const sample = buildView({
+      ...base,
+      puzzle: practicePuzzle('2026-12-09', 'example'),
+      status: 'ready',
+      progress: emptyProgress(),
+      practice: true,
+      message: practiceMessage(0, false),
+    });
+    assert.equal(sample.anchor?.cue, 'bakery');
+    assert.equal(sample.challenge?.cue, 'boat');
+    assert.equal(sample.anchor?.thumbnailUrl, null);
   });
 
   it('uses older-post practice wording and hides the countdown', () => {

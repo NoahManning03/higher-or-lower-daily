@@ -23,8 +23,14 @@ export type Surface = {
   meta: string;
   banner: SurfaceBanner | null;
   notice: string;
+  /**
+   * Longer explanation shown after the guess buttons. Used so a practice
+   * round can keep Higher and Lower on screen before the moderator note.
+   */
+  detail: string;
   showCards: boolean;
   showQuestion: boolean;
+  question: string;
   progressLine: string;
   showGuessButtons: boolean;
   resultLine: string;
@@ -42,21 +48,25 @@ export type Surface = {
 const INLINE_UNAVAILABLE = 'Not enough posts for today’s puzzle.';
 const INLINE_PRACTICE = 'Practice round · made-up sample posts and scores.';
 const INLINE_PRACTICE_LOGIN = 'Practice round · log in to play the sample posts.';
+export const GUESS_QUESTION = 'Does the next post have a higher or lower score?';
 
 export function surfaceFor(view: GameView, mode: SurfaceMode): Surface {
   const playing = view.status === 'ready' && view.anchor !== null && view.challenge !== null;
   const finished = view.status === 'done' || view.recap !== '';
   const hasBoard = !view.practice && (view.leaderboard.length > 0 || view.yourPlace !== null);
   const inline = mode === 'inline';
+  const scored = view.status === 'ready' || view.status === 'done';
 
   return {
     mode,
-    scoreLabel: view.status === 'ready' || view.status === 'done' ? `${view.points}/${view.total}` : view.date,
+    scoreLabel: scored ? `Score ${view.points}/${view.total}` : view.date,
     meta: metaLine(view, mode),
     banner: bannerFor(view),
-    notice: inline ? inlineNotice(view, finished) : view.message,
+    notice: noticeFor(view, mode, finished, playing),
+    detail: detailFor(view, mode, playing),
     showCards: playing,
-    showQuestion: playing && !inline,
+    showQuestion: playing,
+    question: playing ? GUESS_QUESTION : '',
     progressLine: playing && view.results.length > 0 ? marks(view.results) : '',
     showGuessButtons: playing,
     resultLine: finished && inline ? resultLine(view) : '',
@@ -81,6 +91,17 @@ function metaLine(view: GameView, mode: SurfaceMode): string {
   const streak = view.streak > 0 ? `Streak ${view.streak}` : 'No streak yet';
   if (mode === 'inline') return `${streak} · ${where}`;
   return `${where} · ${view.date} · ${streak}`;
+}
+
+function noticeFor(view: GameView, mode: SurfaceMode, finished: boolean, playing: boolean): string {
+  if (mode === 'inline') return inlineNotice(view, finished);
+  if (view.practice && playing) return INLINE_PRACTICE;
+  return view.message;
+}
+
+function detailFor(view: GameView, mode: SurfaceMode, playing: boolean): string {
+  if (mode === 'expanded' && view.practice && playing) return view.message;
+  return '';
 }
 
 function inlineNotice(view: GameView, finished: boolean): string {
