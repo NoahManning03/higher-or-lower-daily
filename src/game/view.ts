@@ -1,4 +1,4 @@
-import { recapText, roundRecaps, type RoundRecap } from './recap.ts';
+import { practiceRecapText, recapText, roundRecaps, type RoundRecap } from './recap.ts';
 import { ROUNDS, emptyProgress, type Outcome, type Progress } from './score.ts';
 import type { Puzzle, PuzzlePost } from './select.ts';
 import { emptyStreak, type StreakState } from './streak.ts';
@@ -40,6 +40,10 @@ export type GameView = {
   yourPlace: number | null;
   lastCorrect: boolean | null;
   revealedScore: number | null;
+  /** True when this view is the bundled sample round, not the community puzzle. */
+  practice: boolean;
+  /** False on an older practice post, where a countdown to the next UTC day would mislead. */
+  showCountdown: boolean;
 };
 
 export type ViewInput = {
@@ -55,6 +59,8 @@ export type ViewInput = {
   revealedScore: number | null;
   subreddit: string;
   date: string;
+  practice?: boolean;
+  showCountdown?: boolean;
 };
 
 function card(post: PuzzlePost, showScore: boolean): PublicCard {
@@ -73,6 +79,7 @@ export function buildView(input: ViewInput): GameView {
   const anchorPost = showPlay ? input.puzzle?.posts[progress.round] : undefined;
   const challengePost = showPlay ? input.puzzle?.posts[progress.round + 1] : undefined;
   const subreddit = input.subreddit.trim().replace(/^r\//i, '');
+  const practice = input.practice === true;
   return {
     status: input.status,
     date: input.date,
@@ -80,8 +87,8 @@ export function buildView(input: ViewInput): GameView {
     round: showPlay ? progress.round + 1 : finished ? ROUNDS : 0,
     total: ROUNDS,
     points: progress.correct,
-    streak: input.streak.streak,
-    best: input.streak.best,
+    streak: practice ? 0 : input.streak.streak,
+    best: practice ? 0 : input.streak.best,
     countdownMs: msUntilNextPuzzle(input.nowMs),
     message: input.message,
     anchor: anchorPost ? card(anchorPost, true) : null,
@@ -89,19 +96,28 @@ export function buildView(input: ViewInput): GameView {
     results: progress.results.slice(),
     rounds: showRecap && input.puzzle ? roundRecaps(input.puzzle.posts, progress.results) : [],
     recap: showRecap
-      ? recapText({
-          subreddit,
-          date: input.date,
-          points: progress.correct,
-          total: ROUNDS,
-          results: progress.results,
-          streak: input.streak.streak,
-        })
+      ? practice
+        ? practiceRecapText({
+            date: input.date,
+            points: progress.correct,
+            total: ROUNDS,
+            results: progress.results,
+          })
+        : recapText({
+            subreddit,
+            date: input.date,
+            points: progress.correct,
+            total: ROUNDS,
+            results: progress.results,
+            streak: input.streak.streak,
+          })
       : '',
-    leaderboard: input.leaderboard,
-    yourPlace: input.yourPlace,
+    leaderboard: practice ? [] : input.leaderboard,
+    yourPlace: practice ? null : input.yourPlace,
     lastCorrect: input.lastCorrect,
     revealedScore: input.revealedScore,
+    practice,
+    showCountdown: input.showCountdown !== false,
   };
 }
 
@@ -119,12 +135,28 @@ export function errorView(message: string, nowMs: number, subreddit: string): Ga
     revealedScore: null,
     subreddit,
     date: utcDateString(nowMs),
+    practice: false,
+    showCountdown: true,
   });
 }
 
-export function notEnoughMessage(eligible: number): string {
+export function notEnoughMessage(eligible: number, puzzleDate?: string): string {
   const found = eligible === 1 ? '1 post qualified' : `${eligible} posts qualified`;
-  return `This community does not have enough posts for today's puzzle. ${found}, and the game needs 11 with different scores. The game already looked back through the past month, the past year, and all time. A moderator can lower the minimum score or clear a flair exclusion.`;
+  const which = puzzleDate ? `the puzzle on ${puzzleDate}` : "today's puzzle";
+  return `This community does not have enough posts for ${which}. ${found}, and the game needs 11 with different scores. The game already looked back through the past month, the past year, and all time. A moderator can lower the minimum score or clear a flair exclusion.`;
+}
+
+export function practiceMessage(eligible: number, finished: boolean, puzzleDate?: string): string {
+  const why = notEnoughMessage(eligible, puzzleDate);
+  const daily = puzzleDate ? 'that day’s daily result' : "today's daily result";
+  if (finished) {
+    return `Practice round finished. The posts and scores were made-up samples, not Reddit posts from this community. This score does not affect streaks, the leaderboard, or ${daily}. You can play the practice round again. ${why}`;
+  }
+  return `This is a practice round using made-up sample posts and scores. It is not built from this community's Reddit posts, and it does not affect streaks, the leaderboard, or the daily puzzle. ${why}`;
+}
+
+export function practiceLoginMessage(eligible: number, puzzleDate?: string): string {
+  return `Log in to play a practice round. ${notEnoughMessage(eligible, puzzleDate)}`;
 }
 
 export function isGameView(value: unknown): value is GameView {
@@ -140,6 +172,8 @@ export function isGameView(value: unknown): value is GameView {
     typeof record['streak'] === 'number' &&
     typeof record['countdownMs'] === 'number' &&
     typeof record['recap'] === 'string' &&
-    Array.isArray(record['results'])
+    Array.isArray(record['results']) &&
+    typeof record['practice'] === 'boolean' &&
+    typeof record['showCountdown'] === 'boolean'
   );
 }

@@ -48,3 +48,19 @@ export function recapText(input: {
     `Streak ${input.streak}`,
   ].join('\n');
 }
+
+/** Practice recap. It does not name a community score or a streak. */
+export function practiceRecapText(input: {
+  date: string;
+  points: number;
+  total: number;
+  results: readonly Outcome[];
+}): string {
+  const marks = input.results.map((result) => (result === 'correct' ? '🟩' : '🟥')).join('');
+  return [
+    `Higher or Lower · Practice · ${input.date}`,
+    `${input.points}/${input.total}`,
+    marks,
+    'Practice only. This score does not count.',
+  ].join('\n');
+}

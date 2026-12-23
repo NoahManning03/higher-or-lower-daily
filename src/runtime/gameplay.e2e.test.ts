@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { before, beforeEach, describe, it, mock } from 'node:test';
+import { PRACTICE_POSTS } from '../game/practice.ts';
 import type { Guess } from '../game/score.ts';
 import type { Puzzle } from '../game/select.ts';
 import type { GameView } from '../game/view.ts';
@@ -69,6 +70,7 @@ type Stored = { value: string; expiresAt: number | null };
 class FakeRedis {
   kv = new Map<string, Stored>();
   zsets = new Map<string, Map<string, number>>();
+  failReads = false;
 
   private live(key: string): Stored | undefined {
     const entry = this.kv.get(key);
@@ -81,6 +83,7 @@ class FakeRedis {
   }
 
   async get(key: string): Promise<string | undefined> {
+    if (this.failReads) throw new Error('redis down');
     return this.live(key)?.value;
   }
 
@@ -132,6 +135,7 @@ class FakeRedis {
   reset(): void {
     this.kv.clear();
     this.zsets.clear();
+    this.failReads = false;
   }
 }
 
@@ -148,6 +152,7 @@ const settingValues: Record<string, unknown> = {};
 let community: FakePost[] = [];
 const timeframesRequested: string[] = [];
 let listingFails = false;
+let postReadFails = false;
 
 const NAMES: Record<string, string> = { t2_alice1: 'alice', t2_bob22: 'bob', t2_carol3: 'carol' };
 
@@ -162,7 +167,8 @@ const reddit = {
       },
     };
   },
-  async getPostById(): Promise<never> {
+  async getPostById(): Promise<{ title: string }> {
+    if (postReadFails) throw new Error('post read down');
     throw new Error('not used');
   },
   async getUserById(id: string): Promise<{ username: string } | undefined> {
@@ -179,6 +185,7 @@ const settings = {
 
 let currentView: (nowMs: number) => Promise<GameView>;
 let guessView: (guess: Guess, nowMs: number) => Promise<GameView>;
+let replayPractice: (nowMs: number) => Promise<GameView>;
 
 before(async () => {
   mock.module('@devvit/web/server', {
@@ -187,6 +194,7 @@ before(async () => {
   const play = await import('./play.ts');
   currentView = play.currentView;
   guessView = play.guessView;
+  replayPractice = play.replayPractice;
 });
 
 beforeEach(() => {
@@ -194,9 +202,12 @@ beforeEach(() => {
   community = communityPosts();
   timeframesRequested.length = 0;
   listingFails = false;
+  postReadFails = false;
   for (const key of Object.keys(settingValues)) delete settingValues[key];
   context['subredditName'] = 'ExampleSub';
   context['userId'] = undefined;
+  context['postId'] = undefined;
+  context['postData'] = undefined;
 });
 
 function asUser(userId: string | undefined): void {
@@ -385,7 +396,9 @@ describe('gameplay through the /api/state and /api/guess code paths', () => {
     assert.equal(view.status, 'login');
     const guessed = await guessView('higher', DAY1);
     assert.equal(guessed.status, 'login');
-    assert.equal(redis.kv.size, 0);
+    assert.equal(await redis.get('play:2026-12-09:t2_alice1'), undefined);
+    assert.equal(await redis.get('practice:2026-12-09:t2_alice1'), undefined);
+    assert.equal(await redis.get('streak:t2_alice1'), undefined);
   });
 });
 
@@ -437,20 +450,26 @@ describe('auto-widen when the configured window is short', () => {
     assert.deepEqual(timeframesRequested, ['year', 'all']);
   });
 
-  it('keeps the friendly empty state when even all time is short, and does not re-fetch for ten minutes', async () => {
+  it('offers a playable practice round when even all time is short, and does not re-fetch for ten minutes', async () => {
     community = Array.from({ length: 4 }, (_item, index) => fakePost(`m${index}`, 10 + index * 7, 3 + index));
     asUser('t2_alice1');
     const view = await currentView(DAY1);
-    assert.equal(view.status, 'unavailable');
+    assert.equal(view.status, 'ready');
+    assert.equal(view.practice, true);
     assert.match(view.message, /4 posts qualified/);
     assert.match(view.message, /needs 11 with different scores/);
+    assert.match(view.message, /made-up sample posts/);
+    assert.equal(view.anchor?.title.includes('Post m'), false);
+    assert.equal(view.challenge?.score, null);
     assert.deepEqual(timeframesRequested, ['month', 'year', 'all']);
+    assert.equal(await redis.get('puzzle:2026-12-09'), undefined);
 
     await currentView(DAY1 + 1000);
     assert.equal(timeframesRequested.length, 3);
     const guessed = await guessView('higher', DAY1 + 2000);
-    assert.equal(guessed.status, 'unavailable');
-    assert.equal(guessed.points, 0);
+    assert.equal(guessed.practice, true);
+    assert.equal(guessed.status, 'ready');
+    assert.equal(guessed.round, 2);
   });
 
   it('picks the same posts every time for the same community and date', async () => {
@@ -477,5 +496,248 @@ describe('auto-widen when the configured window is short', () => {
     listingFails = false;
     const retry = await currentView(DAY1 + 1000);
     assert.equal(retry.status, 'ready');
+    assert.equal(retry.practice, false);
+  });
+});
+
+async function playPractice(nowMs: number, wrongRounds: number[] = []): Promise<GameView> {
+  let view = await currentView(nowMs);
+  assert.equal(view.practice, true);
+  assert.equal(view.status, 'ready');
+  for (let round = 0; round < 10; round++) {
+    const anchor = PRACTICE_POSTS[round];
+    const next = PRACTICE_POSTS[round + 1];
+    assert.ok(anchor && next);
+    const rightGuess: Guess = next.score > anchor.score ? 'higher' : 'lower';
+    const wrongGuess: Guess = rightGuess === 'higher' ? 'lower' : 'higher';
+    view = await guessView(wrongRounds.includes(round) ? wrongGuess : rightGuess, nowMs + round * 1000);
+  }
+  return view;
+}
+
+async function clearMissCache(): Promise<void> {
+  const misses = [...redis.kv.keys()].filter((key) => key.includes(':miss:'));
+  if (misses.length > 0) await redis.del(...misses);
+}
+
+describe('practice round when the community cannot build a daily puzzle', () => {
+  beforeEach(() => {
+    community = [];
+  });
+
+  it('serves the bundled sample set, labels it as practice, and hides the next sample score', async () => {
+    asUser('t2_alice1');
+    const view = await currentView(DAY1);
+    assert.equal(view.status, 'ready');
+    assert.equal(view.practice, true);
+    assert.equal(view.anchor?.title, PRACTICE_POSTS[0]?.title);
+    assert.equal(view.anchor?.score, PRACTICE_POSTS[0]?.score);
+    assert.equal(view.challenge?.title, PRACTICE_POSTS[1]?.title);
+    assert.equal(view.challenge?.score, null);
+    assert.match(view.message, /0 posts qualified/);
+    assert.match(view.message, /does not affect streaks/);
+    assert.equal(JSON.stringify(view).includes('reddit.com'), false);
+    assert.equal(view.streak, 0);
+    assert.deepEqual(view.leaderboard, []);
+  });
+
+  it('plays a full practice run without writing daily results, streaks, or the locked puzzle', async () => {
+    asUser('t2_alice1');
+    await redis.set('streak:t2_alice1', JSON.stringify({ streak: 4, best: 6, lastDate: '2026-12-08' }));
+    const finished = await playPractice(DAY1, [2, 7]);
+    assert.equal(finished.status, 'done');
+    assert.equal(finished.practice, true);
+    assert.equal(finished.points, 8);
+    assert.match(finished.recap, /Practice/);
+    assert.equal(finished.recap.includes('Streak'), false);
+    assert.equal(finished.streak, 0);
+    assert.equal(finished.leaderboard.length, 0);
+    assert.equal(await redis.get('puzzle:2026-12-09'), undefined);
+    assert.equal(await redis.get('play:2026-12-09:t2_alice1'), undefined);
+    assert.equal(await redis.zCard('board:2026-12-09'), 0);
+    assert.deepEqual(JSON.parse((await redis.get('streak:t2_alice1')) ?? ''), {
+      streak: 4,
+      best: 6,
+      lastDate: '2026-12-08',
+    });
+    assert.ok(await redis.get('practice:2026-12-09:t2_alice1'));
+  });
+
+  it('lets a finished practice round be replayed and still leaves daily stats alone', async () => {
+    asUser('t2_alice1');
+    const first = await playPractice(DAY1);
+    assert.equal(first.status, 'done');
+    const blocked = await guessView('higher', DAY1 + 20_000);
+    assert.equal(blocked.status, 'done');
+    assert.equal(blocked.points, 10);
+
+    const again = await replayPractice(DAY1 + 30_000);
+    assert.equal(again.status, 'ready');
+    assert.equal(again.practice, true);
+    assert.equal(again.round, 1);
+    assert.equal(again.points, 0);
+    const second = await playPractice(DAY1 + 40_000, [0]);
+    assert.equal(second.status, 'done');
+    assert.equal(second.points, 9);
+    assert.equal(await redis.get('play:2026-12-09:t2_alice1'), undefined);
+    assert.equal(await redis.get('streak:t2_alice1'), undefined);
+    assert.equal(await redis.zCard('board:2026-12-09'), 0);
+  });
+
+  it('switches to the real daily puzzle as soon as the community qualifies', async () => {
+    asUser('t2_alice1');
+    const practice = await playPractice(DAY1, [1]);
+    assert.equal(practice.practice, true);
+    assert.equal(practice.points, 9);
+
+    community = communityPosts();
+    await clearMissCache();
+    const daily = await currentView(DAY1 + 60_000);
+    assert.equal(daily.status, 'ready');
+    assert.equal(daily.practice, false);
+    assert.equal(daily.round, 1);
+    assert.equal(daily.points, 0);
+    const puzzle = await storedPuzzle('2026-12-09');
+    assert.equal(puzzle.posts.length, 11);
+    assert.equal(puzzle.posts.some((post) => post.id.startsWith('sample-')), false);
+
+    const finished = await playRun('2026-12-09', DAY1 + 60_000);
+    assert.equal(finished.status, 'done');
+    assert.equal(finished.practice, false);
+    assert.equal(finished.points, 10);
+    assert.equal(finished.streak, 1);
+    assert.equal(await redis.zCard('board:2026-12-09'), 1);
+  });
+
+  it('asks a logged-out viewer to log in for practice and does not save a practice guess', async () => {
+    asUser(undefined);
+    const view = await currentView(DAY1);
+    assert.equal(view.status, 'login');
+    assert.equal(view.practice, true);
+    assert.match(view.message, /practice round/i);
+    assert.match(view.message, /0 posts qualified/);
+    const guessed = await guessView('higher', DAY1);
+    assert.equal(guessed.status, 'login');
+    assert.equal(await redis.get('practice:2026-12-09:t2_alice1'), undefined);
+  });
+});
+
+describe('older posts after the UTC day ends', () => {
+  function openPost(date: string): void {
+    context['postData'] = { puzzleDate: date };
+  }
+
+  it('keeps a never-real post playable as practice, with wording that fits an older post', async () => {
+    community = [];
+    asUser('t2_alice1');
+    const created = await currentView(DAY1);
+    assert.equal(created.practice, true);
+    assert.equal(await redis.get('puzzle:2026-12-09:kind'), 'practice:0');
+
+    openPost('2026-12-09');
+    const later = await currentView(DAY2);
+    assert.equal(later.status, 'ready');
+    assert.equal(later.practice, true);
+    assert.equal(later.date, '2026-12-09');
+    assert.equal(later.showCountdown, false);
+    assert.equal(later.anchor?.title, PRACTICE_POSTS[0]?.title);
+    assert.match(later.message, /practice round/i);
+    assert.match(later.message, /puzzle on 2026-12-09/);
+    assert.equal(later.message.includes("today's"), false);
+    assert.equal(later.message.includes('today’s'), false);
+
+    const guessed = await guessView('higher', DAY2 + 1000);
+    assert.equal(guessed.practice, true);
+    assert.equal(guessed.status, 'ready');
+    assert.equal(guessed.round, 2);
+    assert.equal(await redis.get('play:2026-12-09:t2_alice1'), undefined);
+    assert.equal(await redis.get('streak:t2_alice1'), undefined);
+    assert.equal(await redis.zCard('board:2026-12-09'), 0);
+    assert.equal(await redis.get('puzzle:2026-12-09'), undefined);
+  });
+
+  it('lets an older practice post be replayed without touching daily stats', async () => {
+    community = [];
+    asUser('t2_alice1');
+    await playPractice(DAY1);
+    openPost('2026-12-09');
+    const finished = await currentView(DAY2);
+    assert.equal(finished.status, 'done');
+    assert.equal(finished.practice, true);
+    assert.equal(finished.showCountdown, false);
+    assert.match(finished.message, /play the practice round again/);
+    assert.equal(finished.message.includes("today's"), false);
+
+    const again = await replayPractice(DAY2 + 1000);
+    assert.equal(again.status, 'ready');
+    assert.equal(again.practice, true);
+    assert.equal(again.round, 1);
+    assert.equal(again.points, 0);
+    const replayed = await playPractice(DAY2 + 2000, [0]);
+    assert.equal(replayed.status, 'done');
+    assert.equal(replayed.points, 9);
+    assert.equal(await redis.get('play:2026-12-09:t2_alice1'), undefined);
+    assert.equal(await redis.get('streak:t2_alice1'), undefined);
+    assert.equal(await redis.zCard('board:2026-12-09'), 0);
+  });
+
+  it('closes an older real post, including for a player who never finished it', async () => {
+    asUser('t2_alice1');
+    await currentView(DAY1);
+    await guessView('higher', DAY1 + 1000);
+    assert.equal(await redis.get('puzzle:2026-12-09:kind'), 'daily');
+
+    openPost('2026-12-09');
+    const closed = await currentView(DAY2);
+    assert.equal(closed.status, 'closed');
+    assert.equal(closed.practice, false);
+    assert.match(closed.message, /closed/);
+    assert.equal(closed.anchor, null);
+    const guessed = await guessView('lower', DAY2 + 1000);
+    assert.equal(guessed.status, 'closed');
+    assert.equal(guessed.practice, false);
+    const progress = JSON.parse((await redis.get('play:2026-12-09:t2_alice1')) ?? '') as { round: number };
+    assert.equal(progress.round, 1);
+  });
+
+  it('closes an older real post whose puzzle data is gone, and does not turn it into practice', async () => {
+    asUser('t2_alice1');
+    const started = await currentView(DAY1);
+    assert.equal(started.practice, false);
+    await redis.del('puzzle:2026-12-09');
+    assert.equal(await redis.get('puzzle:2026-12-09:kind'), 'daily');
+
+    openPost('2026-12-09');
+    const closed = await currentView(DAY2);
+    assert.equal(closed.status, 'closed');
+    assert.equal(closed.practice, false);
+    assert.equal(closed.anchor, null);
+    const guessed = await guessView('higher', DAY2 + 1000);
+    assert.equal(guessed.status, 'closed');
+    assert.equal(guessed.practice, false);
+    assert.equal(await redis.get('practice:2026-12-09:t2_alice1'), undefined);
+  });
+
+  it('shows an error, not practice, when a Redis or Reddit read fails', async () => {
+    community = [];
+    asUser('t2_alice1');
+    await currentView(DAY1);
+    openPost('2026-12-09');
+
+    redis.failReads = true;
+    const redisFailed = await currentView(DAY2);
+    assert.equal(redisFailed.status, 'error');
+    assert.equal(redisFailed.practice, false);
+    redis.failReads = false;
+
+    context['postData'] = undefined;
+    context['postId'] = 't3_post1';
+    postReadFails = true;
+    const redditFailed = await currentView(DAY2);
+    assert.equal(redditFailed.status, 'error');
+    assert.equal(redditFailed.practice, false);
+    const guessed = await guessView('higher', DAY2 + 1000);
+    assert.equal(guessed.status, 'error');
+    assert.equal(guessed.practice, false);
   });
 });

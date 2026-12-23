@@ -4,7 +4,7 @@ import { describe, it } from 'node:test';
 import { applyGuess, emptyProgress, judge } from './score.ts';
 import type { Puzzle } from './select.ts';
 import { surfaceFor } from './surface.ts';
-import { buildView, errorView, notEnoughMessage, type GameView } from './view.ts';
+import { buildView, errorView, notEnoughMessage, practiceMessage, type GameView } from './view.ts';
 
 const NOW = Date.UTC(2026, 11, 9, 12, 0, 0);
 
@@ -180,9 +180,101 @@ describe('surfaceFor', () => {
     const error = errorView('Could not load the game. Try again in a minute.', NOW, 'example');
     const broken = surfaceFor(error, 'inline');
     assert.equal(broken.notice, error.message);
+    assert.equal(broken.meta, 'r/example');
+    assert.equal(broken.meta.includes('Streak'), false);
     assert.equal(broken.showRefresh, true);
     assert.equal(broken.expandLabel, '');
     assertInlineHidesLongContent(error);
+  });
+
+  it('labels a practice round inline and keeps the daily explanation for expanded mode', () => {
+    const message = practiceMessage(0, false);
+    const view = buildView({
+      ...base,
+      status: 'ready',
+      progress: emptyProgress(),
+      message,
+      leaderboard: [],
+      yourPlace: null,
+      practice: true,
+    });
+    const inline = surfaceFor(view, 'inline');
+    assert.equal(inline.notice, 'Practice round · made-up sample posts and scores.');
+    assert.equal(inline.notice.length < 80, true);
+    assert.match(inline.meta, /Practice/);
+    assert.equal(inline.meta.includes('Streak'), false);
+    assert.equal(inline.showCards, true);
+    assert.equal(inline.showGuessButtons, true);
+    assert.equal(inline.expandLabel, 'Why no daily puzzle?');
+    assert.equal(inline.showReplay, false);
+    assert.equal(inline.leaderboardNote, '');
+    assertInlineHidesLongContent(view);
+
+    const expanded = surfaceFor(view, 'expanded');
+    assert.equal(expanded.notice, message);
+    assert.match(expanded.notice, /0 posts qualified/);
+    assert.match(expanded.notice, /needs 11 with different scores/);
+    assert.match(expanded.meta, /Practice/);
+    assert.equal(expanded.showLeaderboard, false);
+    assert.equal(expanded.leaderboardNote, '');
+    assert.equal(inline.showCountdown, true);
+  });
+
+  it('hides the countdown on an older practice post', () => {
+    const view = buildView({
+      ...base,
+      status: 'ready',
+      progress: emptyProgress(),
+      message: practiceMessage(0, false, '2026-12-09'),
+      practice: true,
+      showCountdown: false,
+    });
+    assert.equal(surfaceFor(view, 'inline').showCountdown, false);
+    assert.equal(surfaceFor(view, 'expanded').showCountdown, false);
+    assert.equal(surfaceFor(view, 'inline').showCards, true);
+  });
+
+  it('tells a logged-out player to log in before a practice round', () => {
+    const view = buildView({
+      ...base,
+      status: 'login',
+      puzzle: null,
+      progress: null,
+      message: 'Log in to play a practice round. This community does not have enough posts for today’s puzzle.',
+      leaderboard: [],
+      yourPlace: null,
+      practice: true,
+    });
+    const inline = surfaceFor(view, 'inline');
+    assert.match(inline.notice, /log in to play/i);
+    assert.match(inline.notice, /Practice round/);
+    assert.equal(inline.showGuessButtons, false);
+    assert.equal(inline.expandLabel, 'Why no daily puzzle?');
+    assert.equal(surfaceFor(view, 'expanded').notice, view.message);
+  });
+
+  it('lets a finished practice round be replayed without a streak or leaderboard', () => {
+    const view = buildView({
+      ...base,
+      status: 'done',
+      progress: finishedProgress(),
+      message: practiceMessage(4, true),
+      practice: true,
+    });
+    const inline = surfaceFor(view, 'inline');
+    assert.equal(inline.resultLine, 'Practice score 5/10 · does not count');
+    assert.equal(inline.expandLabel, 'See practice recap');
+    assert.equal(inline.showReplay, true);
+    assert.equal(inline.showLeaderboard, false);
+    assertInlineHidesLongContent(view);
+
+    const expanded = surfaceFor(view, 'expanded');
+    assert.equal(expanded.showReplay, true);
+    assert.equal(expanded.showRecap, true);
+    assert.equal(expanded.showRounds, true);
+    assert.equal(expanded.showLeaderboard, false);
+    assert.match(view.recap, /Practice/);
+    assert.equal(view.recap.includes('Streak'), false);
   });
 });
 
@@ -205,6 +297,12 @@ describe('inline entry contract', () => {
     assert.match(index, /mode-inline/);
     assert.match(expanded, /data-entry="expanded"/);
     assert.match(expanded, /mode-expanded/);
+    assert.match(index, /Loading the puzzle/);
+    assert.match(expanded, /Loading the puzzle/);
+    assert.equal(index.includes('today'), false);
+    assert.equal(expanded.includes('today'), false);
+    assert.match(client, /Loading the puzzle/);
+    assert.equal(client.includes('Loading today’s puzzle'), false);
   });
 
   it('does not trap feed scrolling in the inline stylesheet or client', () => {

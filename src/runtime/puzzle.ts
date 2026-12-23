@@ -15,6 +15,28 @@ export type PuzzleLoad =
   | { ok: false; reason: 'not-enough'; eligible: number }
   | { ok: false; reason: 'fetch' };
 
+export type PuzzleKind = { kind: 'daily' } | { kind: 'practice'; eligible: number };
+
+export function parsePuzzleKind(raw: string | undefined): PuzzleKind | null {
+  if (raw === 'daily') return { kind: 'daily' };
+  if (typeof raw !== 'string' || !raw.startsWith('practice:')) return null;
+  const eligible = Number(raw.slice('practice:'.length));
+  return { kind: 'practice', eligible: Number.isInteger(eligible) && eligible >= 0 ? eligible : 0 };
+}
+
+async function writeKind(date: string, kind: PuzzleKind): Promise<void> {
+  const value = kind.kind === 'daily' ? 'daily' : `practice:${kind.eligible}`;
+  try {
+    await redis.set(KEYS.kind(date), value);
+  } catch (error) {
+    console.error('Could not record the puzzle kind', error instanceof Error ? error.message : 'unknown');
+  }
+}
+
+export async function readPuzzleKind(date: string): Promise<PuzzleKind | null> {
+  return parsePuzzleKind(await redis.get(KEYS.kind(date)));
+}
+
 function expiresIn(seconds: number): Date {
   return new Date(Date.now() + seconds * 1000);
 }
@@ -67,15 +89,19 @@ export async function loadPuzzle(date: string, nowMs: number, settings?: GameSet
   const gameSettings = settings ?? (await readSettings());
   const raw = await redis.get(KEYS.puzzle(date));
   const stored = parsePuzzle(parseJson(raw));
-  if (stored && stored.date === date) return { ok: true, puzzle: stored };
+  if (stored && stored.date === date) {
+    await writeKind(date, { kind: 'daily' });
+    return { ok: true, puzzle: stored };
+  }
   const corrupt = typeof raw === 'string';
 
   if (!corrupt) {
     const fingerprint = settingsFingerprint(gameSettings);
     const miss = await redis.get(KEYS.miss(date, fingerprint));
     if (typeof miss === 'string' && miss !== '') {
-      const eligible = Number(miss);
-      return { ok: false, reason: 'not-enough', eligible: Number.isInteger(eligible) ? eligible : 0 };
+      const eligible = Number.isInteger(Number(miss)) ? Number(miss) : 0;
+      await writeKind(date, { kind: 'practice', eligible });
+      return { ok: false, reason: 'not-enough', eligible };
     }
   }
 
@@ -122,6 +148,7 @@ export async function loadPuzzle(date: string, nowMs: number, settings?: GameSet
     } catch (error) {
       console.error('Could not cache a short puzzle', error instanceof Error ? error.message : 'unknown');
     }
+    await writeKind(date, { kind: 'practice', eligible: selected.eligible });
     return selected;
   }
 
@@ -135,9 +162,13 @@ export async function loadPuzzle(date: string, nowMs: number, settings?: GameSet
         : { nx: true, expiration: expiresIn(RETENTION_SECONDS) },
     );
     const winner = parsePuzzle(parseJson(await redis.get(KEYS.puzzle(date))));
-    if (winner) return { ok: true, puzzle: winner };
+    if (winner) {
+      await writeKind(date, { kind: 'daily' });
+      return { ok: true, puzzle: winner };
+    }
   } catch (error) {
     console.error('Could not store the daily set', error instanceof Error ? error.message : 'unknown');
   }
+  await writeKind(date, { kind: 'daily' });
   return { ok: true, puzzle };
 }
