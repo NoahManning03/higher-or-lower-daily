@@ -71,9 +71,10 @@ describe('surfaceFor', () => {
       revealedScore: 1222,
     });
     const inline = surfaceFor(view, 'inline');
-    assert.equal(inline.scoreLabel, '1/10');
+    assert.equal(inline.scoreLabel, 'Score 1/10');
     assert.equal(inline.showCards, true);
-    assert.equal(inline.showQuestion, false);
+    assert.equal(inline.showQuestion, true);
+    assert.equal(inline.question, 'Does the next post have a higher or lower score?');
     assert.equal(inline.showGuessButtons, true);
     assert.equal(inline.progressLine, '✓ ✗ · 1 right');
     assert.equal(inline.banner?.tone, 'bad');
@@ -86,6 +87,8 @@ describe('surfaceFor', () => {
     const expanded = surfaceFor(view, 'expanded');
     assert.equal(expanded.showCards, true);
     assert.equal(expanded.showQuestion, true);
+    assert.equal(expanded.question, inline.question);
+    assert.equal(expanded.scoreLabel, 'Score 1/10');
     assert.equal(expanded.showGuessButtons, true);
     assert.equal(expanded.expandLabel, '');
     assert.equal(expanded.showRecap, false);
@@ -211,13 +214,17 @@ describe('surfaceFor', () => {
     assertInlineHidesLongContent(view);
 
     const expanded = surfaceFor(view, 'expanded');
-    assert.equal(expanded.notice, message);
-    assert.match(expanded.notice, /0 posts qualified/);
-    assert.match(expanded.notice, /needs 11 with different scores/);
+    assert.equal(expanded.notice, 'Practice round · made-up sample posts and scores.');
+    assert.equal(expanded.detail, message);
+    assert.match(expanded.detail, /0 posts qualified/);
+    assert.match(expanded.detail, /needs 11 with different scores/);
     assert.match(expanded.meta, /Practice/);
+    assert.equal(expanded.showGuessButtons, true);
+    assert.equal(expanded.showQuestion, true);
     assert.equal(expanded.showLeaderboard, false);
     assert.equal(expanded.leaderboardNote, '');
     assert.equal(inline.showCountdown, true);
+    assert.equal(inline.detail, '');
   });
 
   it('hides the countdown on an older practice post', () => {
@@ -315,5 +322,11 @@ describe('inline entry contract', () => {
     assert.equal(client.includes('touchmove'), false);
     assert.match(client, /from '@devvit\/web\/client'/);
     assert.match(client, /requestExpandedMode\(event, EXPANDED_ENTRY/);
+    assert.match(client, /details\.open = true/);
+    assert.match(client, /practiceCueIcon/);
+    assert.match(client, /fitInlineCard/);
+    assert.match(client, /INLINE_HEIGHT = 360/);
+    assert.match(css, /-webkit-line-clamp:\s*4/);
+    assert.match(css, /display:\s*list-item/);
   });
 });

@@ -1,3 +1,4 @@
+import { practiceCue, type PracticeCue } from './practice.ts';
 import { practiceRecapText, recapText, roundRecaps, type RoundRecap } from './recap.ts';
 import { ROUNDS, emptyProgress, type Outcome, type Progress } from './score.ts';
 import type { Puzzle, PuzzlePost } from './select.ts';
@@ -9,6 +10,8 @@ export type PublicCard = {
   thumbnailUrl: string | null;
   /** Null while this card is the one the player is judging. */
   score: number | null;
+  /** Local drawing for a practice card. Null on a community post. */
+  cue: PracticeCue | null;
 };
 
 export type LeaderboardRow = {
@@ -63,11 +66,12 @@ export type ViewInput = {
   showCountdown?: boolean;
 };
 
-function card(post: PuzzlePost, showScore: boolean): PublicCard {
+function card(post: PuzzlePost, showScore: boolean, practice: boolean): PublicCard {
   return {
     title: post.title,
     thumbnailUrl: post.thumbnailUrl,
     score: showScore ? post.score : null,
+    cue: practice ? practiceCue(post.id) : null,
   };
 }
 
@@ -91,8 +95,8 @@ export function buildView(input: ViewInput): GameView {
     best: practice ? 0 : input.streak.best,
     countdownMs: msUntilNextPuzzle(input.nowMs),
     message: input.message,
-    anchor: anchorPost ? card(anchorPost, true) : null,
-    challenge: challengePost ? card(challengePost, false) : null,
+    anchor: anchorPost ? card(anchorPost, true, practice) : null,
+    challenge: challengePost ? card(challengePost, false, practice) : null,
     results: progress.results.slice(),
     rounds: showRecap && input.puzzle ? roundRecaps(input.puzzle.posts, progress.results) : [],
     recap: showRecap
