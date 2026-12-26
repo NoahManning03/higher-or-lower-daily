@@ -18,6 +18,7 @@ import {
   hourError,
   lookbackError,
   minScoreError,
+  minScoreGapError,
   parseBoolean,
   parseHour,
 } from './game/settings.ts';
@@ -185,6 +186,11 @@ app.post('/internal/settings/validate-lookback', async (c) => {
 app.post('/internal/settings/validate-min-score', async (c) => {
   const { value } = await c.req.json<SettingsValidationRequest<number>>();
   return c.json<SettingsValidationResponse>(validationBody(minScoreError(value)));
+});
+
+app.post('/internal/settings/validate-min-score-gap', async (c) => {
+  const { value } = await c.req.json<SettingsValidationRequest<number>>();
+  return c.json<SettingsValidationResponse>(validationBody(minScoreGapError(value)));
 });
 
 app.post('/internal/settings/validate-flairs', async (c) => {
