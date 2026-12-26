@@ -197,6 +197,13 @@
         "helpText": "Posts below this score are skipped. The default is 1.\nThe game compares Reddit’s score, which is upvotes minus downvotes. A score of 0 can also mean the score was missing, so the default skips those.\nUse a whole number from 0 to 1,000,000.",
         "validationEndpoint": "/internal/settings/validate-min-score"
       },
+      "minScoreGap": {
+        "type": "number",
+        "label": "Minimum score gap",
+        "defaultValue": 0,
+        "helpText": "Optional. Consecutive posts in the day’s puzzle differ in score by at least this much. The default is 0, which keeps the usual selection.\nTies are still skipped. If the community does not have enough posts to meet the gap, that day’s puzzle falls back to the usual selection so players still get a real game when one can be built. If even that is short, the post offers the practice round.\nA puzzle already saved for today stays as it is. Use a whole number from 0 to 1,000,000.",
+        "validationEndpoint": "/internal/settings/validate-min-score-gap"
+      },
       "excludeFlairs": {
         "type": "string",
         "label": "Flairs to skip",
