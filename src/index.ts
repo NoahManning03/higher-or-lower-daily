@@ -160,7 +160,7 @@ app.post('/internal/settings/validate-auto-post', async (c) => {
 });
 
 app.post('/internal/settings/validate-hour', async (c) => {
-  const { value } = await c.req.json<SettingsValidationRequest<string>>();
+  const { value } = await c.req.json<SettingsValidationRequest<string | string[]>>();
   const error = hourError(value);
   if (error) return c.json<SettingsValidationResponse>({ success: false, error });
   const hour = parseHour(value);
@@ -179,7 +179,7 @@ app.post('/internal/settings/validate-sticky', async (c) => {
 });
 
 app.post('/internal/settings/validate-lookback', async (c) => {
-  const { value } = await c.req.json<SettingsValidationRequest<string>>();
+  const { value } = await c.req.json<SettingsValidationRequest<string | string[]>>();
   return c.json<SettingsValidationResponse>(validationBody(lookbackError(value)));
 });
 

@@ -29,14 +29,26 @@ export function parseInteger(value: unknown): number | undefined {
   return undefined;
 }
 
+/**
+ * A Devvit select value is `string[]`. The settings bridge also wraps a
+ * default into a one-element array before validation. A plain string or
+ * number is still accepted. An empty array, or more than one choice, is
+ * not a single selection.
+ */
+function selectScalar(value: unknown): unknown {
+  if (!Array.isArray(value)) return value;
+  return value.length === 1 ? value[0] : undefined;
+}
+
 export function parseHour(value: unknown): number | undefined {
-  const hour = parseInteger(value);
+  const hour = parseInteger(selectScalar(value));
   if (hour === undefined || hour < 0 || hour > 23) return undefined;
   return hour;
 }
 
 export function parseLookback(value: unknown): Lookback | undefined {
-  if (value === 'month' || value === 'year') return value;
+  const lookback = selectScalar(value);
+  if (lookback === 'month' || lookback === 'year') return lookback;
   return undefined;
 }
 
