@@ -11,13 +11,14 @@ async function readSetting(name: string): Promise<unknown> {
 }
 
 export async function readSettings(): Promise<GameSettings> {
-  const [autoPost, hour, sticky, lookback, minScore, excludeFlairs] = await Promise.all([
+  const [autoPost, hour, sticky, lookback, minScore, minScoreGap, excludeFlairs] = await Promise.all([
     readSetting('autoPost'),
     readSetting('postHour'),
     readSetting('stickyPost'),
     readSetting('lookback'),
     readSetting('minScore'),
+    readSetting('minScoreGap'),
     readSetting('excludeFlairs'),
   ]);
-  return readGameSettings({ autoPost, hour, sticky, lookback, minScore, excludeFlairs });
+  return readGameSettings({ autoPost, hour, sticky, lookback, minScore, minScoreGap, excludeFlairs });
 }

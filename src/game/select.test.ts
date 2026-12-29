@@ -177,6 +177,74 @@ describe('selectDailySet', () => {
     }
   });
 
+  it('keeps the original selection when the minimum score gap is 0 or omitted', () => {
+    const posts = many(20);
+    const omitted = selectDailySet(input(posts));
+    const zero = selectDailySet(input(posts, { minScoreGap: 0 }));
+    assert.deepEqual(zero, omitted);
+    assert.equal(omitted.ok, true);
+    const short = selectDailySet(input(many(10), { minScoreGap: 0 }));
+    assert.equal(short.ok, false);
+    if (!short.ok) assert.equal(short.eligible, 10);
+  });
+
+  it('keeps consecutive scores at least the gap apart when that sequence exists', () => {
+    const posts = Array.from({ length: 16 }, (_item, index) =>
+      candidate({ id: `t3_${String(index).padStart(3, '0')}`, score: index + 1 }),
+    );
+    const gap = 4;
+    const baseline = selectDailySet(input(posts));
+    assert.equal(baseline.ok, true);
+    if (baseline.ok) {
+      const close = baseline.posts.some((post, index) => {
+        const previous = baseline.posts[index - 1];
+        return previous !== undefined && Math.abs(post.score - previous.score) < gap;
+      });
+      assert.equal(close, true);
+    }
+    const selected = selectDailySet(input(posts, { minScoreGap: gap }));
+    assert.equal(selected.ok, true);
+    if (selected.ok) {
+      assert.equal(selected.posts.length, PUZZLE_LENGTH);
+      const scores = selected.posts.map((post) => post.score);
+      assert.equal(new Set(scores).size, scores.length);
+      let previousScore: number | undefined;
+      for (const post of selected.posts) {
+        if (previousScore !== undefined) {
+          assert.equal(Math.abs(post.score - previousScore) >= gap, true);
+        }
+        previousScore = post.score;
+      }
+    }
+    const again = selectDailySet(input([...posts].reverse(), { minScoreGap: gap }));
+    assert.deepEqual(again, selected);
+  });
+
+  it('falls back to the original selection when the gap cannot be satisfied', () => {
+    const posts = Array.from({ length: 11 }, (_item, index) =>
+      candidate({ id: `t3_${String(index).padStart(3, '0')}`, score: 100 + index }),
+    );
+    const baseline = selectDailySet(input(posts));
+    const selected = selectDailySet(input(posts, { minScoreGap: 50 }));
+    assert.equal(baseline.ok, true);
+    assert.deepEqual(selected, baseline);
+    if (selected.ok) assert.equal(selected.posts.length, PUZZLE_LENGTH);
+  });
+
+  it('still skips tied scores when a minimum score gap is set', () => {
+    const posts = [...many(10), candidate({ id: 'tie_a', score: 50 }), candidate({ id: 'tie_b', score: 50 })];
+    const selected = selectDailySet(input(posts, { minScoreGap: 5 }));
+    assert.equal(selected.ok, false);
+    if (!selected.ok) assert.equal(selected.eligible, 10);
+    const withExtra = selectDailySet(input([...posts, candidate({ id: 'extra', score: 777 })], { minScoreGap: 5 }));
+    assert.equal(withExtra.ok, true);
+    if (withExtra.ok) {
+      const scores = withExtra.posts.map((post) => post.score);
+      assert.equal(new Set(scores).size, scores.length);
+      assert.equal(withExtra.posts.filter((post) => post.score === 50).length, 1);
+    }
+  });
+
   it('drops thumbnails that are not Reddit media and hides spoiler images', () => {
     assert.equal(safeThumbnail('self', false), null);
     assert.equal(safeThumbnail('https://evil.example/a.png', false), null);

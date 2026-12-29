@@ -3,7 +3,9 @@ import { hashString } from './seed.ts';
 export const DEFAULT_HOUR = 0;
 export const DEFAULT_LOOKBACK = 'month' as const;
 export const DEFAULT_MIN_SCORE = 1;
+export const DEFAULT_MIN_SCORE_GAP = 0;
 export const MAX_MIN_SCORE = 1_000_000;
+export const MAX_MIN_SCORE_GAP = 1_000_000;
 export const MAX_FLAIR_SETTING = 300;
 
 export type Lookback = 'month' | 'year';
@@ -14,6 +16,7 @@ export type GameSettings = {
   sticky: boolean;
   lookback: Lookback;
   minScore: number;
+  minScoreGap: number;
   excludeFlairs: string[];
 };
 
@@ -26,14 +29,26 @@ export function parseInteger(value: unknown): number | undefined {
   return undefined;
 }
 
+/**
+ * A Devvit select value is `string[]`. The settings bridge also wraps a
+ * default into a one-element array before validation. A plain string or
+ * number is still accepted. An empty array, or more than one choice, is
+ * not a single selection.
+ */
+function selectScalar(value: unknown): unknown {
+  if (!Array.isArray(value)) return value;
+  return value.length === 1 ? value[0] : undefined;
+}
+
 export function parseHour(value: unknown): number | undefined {
-  const hour = parseInteger(value);
+  const hour = parseInteger(selectScalar(value));
   if (hour === undefined || hour < 0 || hour > 23) return undefined;
   return hour;
 }
 
 export function parseLookback(value: unknown): Lookback | undefined {
-  if (value === 'month' || value === 'year') return value;
+  const lookback = selectScalar(value);
+  if (lookback === 'month' || lookback === 'year') return lookback;
   return undefined;
 }
 
@@ -41,6 +56,12 @@ export function parseMinScore(value: unknown): number | undefined {
   const score = parseInteger(value);
   if (score === undefined || score < 0 || score > MAX_MIN_SCORE) return undefined;
   return score;
+}
+
+export function parseMinScoreGap(value: unknown): number | undefined {
+  const gap = parseInteger(value);
+  if (gap === undefined || gap < 0 || gap > MAX_MIN_SCORE_GAP) return undefined;
+  return gap;
 }
 
 export function parseBoolean(value: unknown, fallback: boolean): boolean {
@@ -83,6 +104,13 @@ export function minScoreError(value: unknown): string | null {
   return null;
 }
 
+export function minScoreGapError(value: unknown): string | null {
+  if (parseMinScoreGap(value) === undefined) {
+    return `Enter a whole number from 0 to ${MAX_MIN_SCORE_GAP.toLocaleString('en-US')}.`;
+  }
+  return null;
+}
+
 export function flairError(value: unknown): string | null {
   if (parseFlairList(value) === null) {
     return `Enter a comma-separated list, ${MAX_FLAIR_SETTING} characters or fewer.`;
@@ -100,8 +128,12 @@ export function dailyCron(hour: number): string {
   return `0 ${hour} * * *`;
 }
 
-export function settingsFingerprint(settings: Pick<GameSettings, 'lookback' | 'minScore' | 'excludeFlairs'>): string {
-  return hashString(`${settings.lookback}|${settings.minScore}|${settings.excludeFlairs.join('\n')}`).toString(36);
+export function settingsFingerprint(
+  settings: Pick<GameSettings, 'lookback' | 'minScore' | 'minScoreGap' | 'excludeFlairs'>,
+): string {
+  return hashString(
+    `${settings.lookback}|${settings.minScore}|${settings.minScoreGap}|${settings.excludeFlairs.join('\n')}`,
+  ).toString(36);
 }
 
 export function readGameSettings(raw: {
@@ -110,6 +142,7 @@ export function readGameSettings(raw: {
   sticky: unknown;
   lookback: unknown;
   minScore: unknown;
+  minScoreGap: unknown;
   excludeFlairs: unknown;
 }): GameSettings {
   return {
@@ -118,6 +151,7 @@ export function readGameSettings(raw: {
     sticky: parseBoolean(raw.sticky, false),
     lookback: parseLookback(raw.lookback) ?? DEFAULT_LOOKBACK,
     minScore: parseMinScore(raw.minScore) ?? DEFAULT_MIN_SCORE,
+    minScoreGap: parseMinScoreGap(raw.minScoreGap) ?? DEFAULT_MIN_SCORE_GAP,
     excludeFlairs: parseFlairList(raw.excludeFlairs) ?? [],
   };
 }

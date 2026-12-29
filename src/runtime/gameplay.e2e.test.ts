@@ -741,3 +741,71 @@ describe('older posts after the UTC day ends', () => {
     assert.equal(guessed.practice, false);
   });
 });
+
+describe('minimum score gap', () => {
+  function closeScorePosts(count: number, startScore: number): FakePost[] {
+    return Array.from({ length: count }, (_item, index) =>
+      fakePost(`g${String(index).padStart(2, '0')}`, startScore + index, 2 + index),
+    );
+  }
+
+  it('builds the same saved puzzle when the gap is left at the default 0', async () => {
+    asUser('t2_alice1');
+    await currentView(DAY1);
+    const baseline = (await storedPuzzle('2026-12-09')).posts.map((post) => post.id);
+
+    redis.reset();
+    settingValues['minScoreGap'] = 0;
+    await currentView(DAY1);
+    const withZero = (await storedPuzzle('2026-12-09')).posts.map((post) => post.id);
+    assert.deepEqual(withZero, baseline);
+  });
+
+  it('keeps consecutive saved scores at least the gap apart when that is possible', async () => {
+    community = closeScorePosts(16, 1);
+    settingValues['minScoreGap'] = 4;
+    asUser('t2_alice1');
+    const view = await currentView(DAY1);
+    assert.equal(view.status, 'ready');
+    assert.equal(view.practice, false);
+    const puzzle = await storedPuzzle('2026-12-09');
+    assert.equal(puzzle.posts.length, 11);
+    let previousScore: number | undefined;
+    for (const post of puzzle.posts) {
+      if (previousScore !== undefined) {
+        assert.equal(Math.abs(post.score - previousScore) >= 4, true);
+      }
+      previousScore = post.score;
+    }
+  });
+
+  it('falls back to a real puzzle when the gap cannot be satisfied', async () => {
+    community = closeScorePosts(11, 100);
+    asUser('t2_alice1');
+    await currentView(DAY1);
+    const baseline = (await storedPuzzle('2026-12-09')).posts.map((post) => post.id);
+
+    redis.reset();
+    settingValues['minScoreGap'] = 50;
+    const view = await currentView(DAY1);
+    assert.equal(view.status, 'ready');
+    assert.equal(view.practice, false);
+    const fallback = await storedPuzzle('2026-12-09');
+    assert.deepEqual(
+      fallback.posts.map((post) => post.id),
+      baseline,
+    );
+    assert.equal(await redis.get('puzzle:2026-12-09:kind'), 'daily');
+  });
+
+  it('keeps the saved puzzle for the UTC date after the gap setting changes', async () => {
+    asUser('t2_alice1');
+    await currentView(DAY1);
+    const first = (await storedPuzzle('2026-12-09')).posts.map((post) => post.id);
+
+    settingValues['minScoreGap'] = 20;
+    await currentView(DAY1 + 1000);
+    const second = (await storedPuzzle('2026-12-09')).posts.map((post) => post.id);
+    assert.deepEqual(second, first);
+  });
+});

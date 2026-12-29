@@ -127,6 +127,7 @@ export async function loadPuzzle(date: string, nowMs: number, settings?: GameSet
       nowMs,
       lookback: window,
       minScore: gameSettings.minScore,
+      minScoreGap: gameSettings.minScoreGap,
       excludeFlairs: gameSettings.excludeFlairs,
       candidates,
       appAuthors: [context.appName, context.appSlug, 'higher-or-lower', 'sub-higher-lower'],

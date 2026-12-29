@@ -18,6 +18,7 @@ import {
   hourError,
   lookbackError,
   minScoreError,
+  minScoreGapError,
   parseBoolean,
   parseHour,
 } from './game/settings.ts';
@@ -159,7 +160,7 @@ app.post('/internal/settings/validate-auto-post', async (c) => {
 });
 
 app.post('/internal/settings/validate-hour', async (c) => {
-  const { value } = await c.req.json<SettingsValidationRequest<string>>();
+  const { value } = await c.req.json<SettingsValidationRequest<string | string[]>>();
   const error = hourError(value);
   if (error) return c.json<SettingsValidationResponse>({ success: false, error });
   const hour = parseHour(value);
@@ -178,13 +179,18 @@ app.post('/internal/settings/validate-sticky', async (c) => {
 });
 
 app.post('/internal/settings/validate-lookback', async (c) => {
-  const { value } = await c.req.json<SettingsValidationRequest<string>>();
+  const { value } = await c.req.json<SettingsValidationRequest<string | string[]>>();
   return c.json<SettingsValidationResponse>(validationBody(lookbackError(value)));
 });
 
 app.post('/internal/settings/validate-min-score', async (c) => {
   const { value } = await c.req.json<SettingsValidationRequest<number>>();
   return c.json<SettingsValidationResponse>(validationBody(minScoreError(value)));
+});
+
+app.post('/internal/settings/validate-min-score-gap', async (c) => {
+  const { value } = await c.req.json<SettingsValidationRequest<number>>();
+  return c.json<SettingsValidationResponse>(validationBody(minScoreGapError(value)));
 });
 
 app.post('/internal/settings/validate-flairs', async (c) => {
