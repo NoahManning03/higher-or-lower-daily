@@ -62,7 +62,9 @@ describe('buildView', () => {
     assert.equal(done.points, 10);
     assert.equal(done.rounds.length, 10);
     assert.match(done.recap, /10\/10/);
+    assert.match(done.recap, /https:\/\/www\.reddit\.com\/r\/example\//);
     assert.equal(done.recap.includes('Title'), false);
+    assert.equal(done.recap.includes('1111'), false);
     assert.equal(done.anchor, null);
 
     const closed = buildView({ ...base, status: 'closed', progress: emptyProgress(), message: 'Closed' });
@@ -103,6 +105,30 @@ describe('buildView', () => {
     assert.equal(sample.anchor?.cue, 'bakery');
     assert.equal(sample.challenge?.cue, 'boat');
     assert.equal(sample.anchor?.thumbnailUrl, null);
+    assert.equal(sample.recap, '');
+    assert.equal(JSON.stringify(sample).includes('reddit.com'), false);
+  });
+
+  it('adds a community link to a finished practice recap without titles or scores from the samples', () => {
+    let progress = emptyProgress();
+    const posts = practicePuzzle('2026-12-09', 'example').posts;
+    for (let index = 0; index < 10; index++) {
+      const anchor = posts[index];
+      const next = posts[index + 1];
+      if (!anchor || !next) break;
+      progress = applyGuess(progress, judge(anchor.score, next.score, 'higher'));
+    }
+    const done = buildView({
+      ...base,
+      puzzle: practicePuzzle('2026-12-09', 'example'),
+      status: 'done',
+      progress,
+      practice: true,
+    });
+    assert.match(done.recap, /Practice/);
+    assert.match(done.recap, /https:\/\/www\.reddit\.com\/r\/example\//);
+    assert.equal(done.recap.includes('bakery'), false);
+    assert.equal(done.recap.includes('Streak'), false);
   });
 
   it('uses older-post practice wording and hides the countdown', () => {

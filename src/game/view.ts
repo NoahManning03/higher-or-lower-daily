@@ -102,6 +102,7 @@ export function buildView(input: ViewInput): GameView {
     recap: showRecap
       ? practice
         ? practiceRecapText({
+            subreddit,
             date: input.date,
             points: progress.correct,
             total: ROUNDS,

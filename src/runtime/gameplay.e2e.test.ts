@@ -271,6 +271,8 @@ describe('gameplay through the /api/state and /api/guess code paths', () => {
     assert.deepEqual(perfect.results, Array(10).fill('correct'));
     assert.equal(perfect.rounds.length, 10);
     assert.match(perfect.recap, /10\/10/);
+    assert.match(perfect.recap, /https:\/\/www\.reddit\.com\/r\/ExampleSub\//);
+    assert.equal(perfect.recap.includes('Post '), false);
 
     asUser('t2_bob22');
     await currentView(DAY1);
@@ -282,6 +284,7 @@ describe('gameplay through the /api/state and /api/guess code paths', () => {
       ['correct', 'wrong', 'correct', 'correct', 'wrong', 'correct', 'correct', 'correct', 'wrong', 'correct'],
     );
     assert.match(mixed.recap, /7\/10/);
+    assert.match(mixed.recap, /Play in r\/ExampleSub: https:\/\/www\.reddit\.com\/r\/ExampleSub\//);
   });
 
   it('reveals each score only after the guess and advances round by round', async () => {
@@ -549,7 +552,9 @@ describe('practice round when the community cannot build a daily puzzle', () => 
     assert.equal(finished.practice, true);
     assert.equal(finished.points, 8);
     assert.match(finished.recap, /Practice/);
+    assert.match(finished.recap, /https:\/\/www\.reddit\.com\/r\/ExampleSub\//);
     assert.equal(finished.recap.includes('Streak'), false);
+    assert.equal(finished.recap.includes(PRACTICE_POSTS[0]?.title ?? 'missing'), false);
     assert.equal(finished.streak, 0);
     assert.equal(finished.leaderboard.length, 0);
     assert.equal(await redis.get('puzzle:2026-12-09'), undefined);

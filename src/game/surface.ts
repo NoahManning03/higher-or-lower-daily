@@ -35,6 +35,8 @@ export type Surface = {
   showGuessButtons: boolean;
   resultLine: string;
   showRecap: boolean;
+  /** Moderator install URL, only after a finished round in expanded mode. */
+  showInstallLink: boolean;
   showRounds: boolean;
   showLeaderboard: boolean;
   leaderboardNote: string;
@@ -71,6 +73,7 @@ export function surfaceFor(view: GameView, mode: SurfaceMode): Surface {
     showGuessButtons: playing,
     resultLine: finished && inline ? resultLine(view) : '',
     showRecap: !inline && view.recap !== '',
+    showInstallLink: !inline && view.recap !== '',
     showRounds: !inline && view.rounds.length > 0,
     showLeaderboard: !inline && hasBoard,
     leaderboardNote: !inline && playing && !hasBoard && !view.practice ? 'Today’s leaderboard appears after you finish.' : '',

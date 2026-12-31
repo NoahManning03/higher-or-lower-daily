@@ -50,6 +50,7 @@ function finishedProgress() {
 function assertInlineHidesLongContent(view: GameView): void {
   const inline = surfaceFor(view, 'inline');
   assert.equal(inline.showRecap, false);
+  assert.equal(inline.showInstallLink, false);
   assert.equal(inline.showRounds, false);
   assert.equal(inline.showLeaderboard, false);
   assert.equal(JSON.stringify(inline).includes('🟩'), false);
@@ -92,6 +93,7 @@ describe('surfaceFor', () => {
     assert.equal(expanded.showGuessButtons, true);
     assert.equal(expanded.expandLabel, '');
     assert.equal(expanded.showRecap, false);
+    assert.equal(expanded.showInstallLink, false);
     assert.match(expanded.leaderboardNote, /after you finish/);
     assert.match(expanded.meta, /r\/example · 2026-12-09 · Streak 3/);
   });
@@ -116,12 +118,15 @@ describe('surfaceFor', () => {
 
     const expanded = surfaceFor(view, 'expanded');
     assert.equal(expanded.showRecap, true);
+    assert.equal(expanded.showInstallLink, true);
     assert.equal(expanded.showRounds, true);
     assert.equal(expanded.showLeaderboard, true);
     assert.equal(expanded.expandLabel, '');
     assert.equal(expanded.resultLine, '');
     assert.match(expanded.notice, /next one starts/);
     assert.equal(expanded.leaderboardNote, '');
+    assert.match(view.recap, /https:\/\/www\.reddit\.com\/r\/example\//);
+    assert.equal(view.recap.includes('Title'), false);
   });
 
   it('uses the same finished summary when the puzzle has closed', () => {
@@ -138,6 +143,7 @@ describe('surfaceFor', () => {
     assert.equal(inline.scoreLabel, view.date);
     assertInlineHidesLongContent(view);
     assert.equal(surfaceFor(view, 'expanded').showRecap, true);
+    assert.equal(surfaceFor(view, 'expanded').showInstallLink, true);
   });
 
   it('shortens the empty state inline and keeps the moderator note for expanded mode', () => {
@@ -278,9 +284,11 @@ describe('surfaceFor', () => {
     const expanded = surfaceFor(view, 'expanded');
     assert.equal(expanded.showReplay, true);
     assert.equal(expanded.showRecap, true);
+    assert.equal(expanded.showInstallLink, true);
     assert.equal(expanded.showRounds, true);
     assert.equal(expanded.showLeaderboard, false);
     assert.match(view.recap, /Practice/);
+    assert.match(view.recap, /https:\/\/www\.reddit\.com\/r\/example\//);
     assert.equal(view.recap.includes('Streak'), false);
   });
 });
@@ -326,6 +334,15 @@ describe('inline entry contract', () => {
     assert.match(client, /practiceCueIcon/);
     assert.match(client, /fitInlineCard/);
     assert.match(client, /INLINE_HEIGHT = 360/);
+    assert.match(client, /Copied/);
+    assert.match(client, /Could not copy/);
+    assert.match(client, /INSTALL_PAGE_URL/);
+    assert.match(client, /showInstallLink/);
+    assert.match(client, /Copy install link/);
+    assert.match(client, /Open install page/);
+    assert.match(client, /navigateTo\(INSTALL_PAGE_URL\)/);
+    assert.equal(client.includes('window.open'), false);
+    assert.equal(client.includes('window.location'), false);
     assert.match(css, /-webkit-line-clamp:\s*4/);
     assert.match(css, /display:\s*list-item/);
   });

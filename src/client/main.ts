@@ -1,5 +1,6 @@
-import { addWebViewModeListener, getWebViewMode, requestExpandedMode } from '@devvit/web/client';
+import { addWebViewModeListener, getWebViewMode, navigateTo, requestExpandedMode } from '@devvit/web/client';
 import './styles.css';
+import { INSTALL_PAGE_URL } from '../game/recap.ts';
 import { safeThumbnail } from '../game/select.ts';
 import { formatScore } from '../game/score.ts';
 import { EXPANDED_ENTRY, surfaceFor, type Surface, type SurfaceMode } from '../game/surface.ts';
@@ -161,7 +162,9 @@ function render(view: GameView, announce: boolean): void {
     const block = document.createElement('pre');
     block.textContent = view.recap;
     root.append(block);
-    root.append(button('Copy result', () => void copyResult(view.recap), 'secondary'));
+    const copyStatus = statusLine();
+    root.append(button('Copy result', () => void copyText(view.recap, copyStatus, 'Copied. Paste it to share your score.'), 'secondary'));
+    root.append(copyStatus);
   }
 
   if (surface.showRounds) root.append(rounds(view));
@@ -173,6 +176,8 @@ function render(view: GameView, announce: boolean): void {
     replayButton.classList.add('wide');
     root.append(replayButton);
   }
+
+  if (surface.showInstallLink) root.append(installLink());
 
   if (surface.expandLabel) {
     const node = button(surface.expandLabel, openExpanded, surface.showGuessButtons || surface.showReplay ? 'secondary' : undefined);
@@ -293,11 +298,49 @@ function card(label: string, post: PublicCard, showScore: boolean): HTMLElement 
   return section;
 }
 
-async function copyResult(text: string): Promise<void> {
+function installLink(): HTMLElement {
+  const block = document.createElement('div');
+  block.className = 'install';
+  block.append(paragraph('Moderators: install Higher or Lower in another community.', 'muted'));
+  const url = document.createElement('p');
+  url.className = 'install-url';
+  url.textContent = INSTALL_PAGE_URL;
+  block.append(url);
+  const copyStatus = statusLine();
+  const open = button('Open install page', () => openInstallPage(copyStatus), 'secondary');
+  block.append(
+    open,
+    button('Copy install link', () => void copyText(INSTALL_PAGE_URL, copyStatus, 'Copied the install page URL.'), 'secondary'),
+    copyStatus,
+  );
+  return block;
+}
+
+function openInstallPage(status: HTMLElement): void {
   try {
-    await navigator.clipboard.writeText(text);
+    navigateTo(INSTALL_PAGE_URL);
   } catch {
-    // The result is already on screen, so a failed copy still leaves it readable.
+    status.textContent = 'Could not open the install page. Copy the URL instead.';
+    status.className = 'copy-status bad';
+  }
+}
+
+function statusLine(): HTMLParagraphElement {
+  const node = paragraph('', 'copy-status');
+  node.setAttribute('role', 'status');
+  node.setAttribute('aria-live', 'polite');
+  return node;
+}
+
+async function copyText(text: string, status: HTMLElement, success: string): Promise<void> {
+  try {
+    if (!navigator.clipboard?.writeText) throw new Error('clipboard unavailable');
+    await navigator.clipboard.writeText(text);
+    status.textContent = success;
+    status.className = 'copy-status good';
+  } catch {
+    status.textContent = 'Could not copy. Select the text and copy it yourself.';
+    status.className = 'copy-status bad';
   }
 }
 
