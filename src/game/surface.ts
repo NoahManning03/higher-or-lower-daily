@@ -73,7 +73,7 @@ export function surfaceFor(view: GameView, mode: SurfaceMode): Surface {
     showGuessButtons: playing,
     resultLine: finished && inline ? resultLine(view) : '',
     showRecap: !inline && view.recap !== '',
-    showInstallLink: !inline && view.recap !== '',
+    showInstallLink: !inline && view.showInstallLink,
     showRounds: !inline && view.rounds.length > 0,
     showLeaderboard: !inline && hasBoard,
     leaderboardNote: !inline && playing && !hasBoard && !view.practice ? 'Today’s leaderboard appears after you finish.' : '',

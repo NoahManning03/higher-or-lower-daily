@@ -47,6 +47,8 @@ export type GameView = {
   practice: boolean;
   /** False on an older practice post, where a countdown to the next UTC day would mislead. */
   showCountdown: boolean;
+  /** True only after a finished round when the viewer moderates this subreddit. */
+  showInstallLink: boolean;
 };
 
 export type ViewInput = {
@@ -64,6 +66,7 @@ export type ViewInput = {
   date: string;
   practice?: boolean;
   showCountdown?: boolean;
+  showInstallLink?: boolean;
 };
 
 function card(post: PuzzlePost, showScore: boolean, practice: boolean): PublicCard {
@@ -123,6 +126,7 @@ export function buildView(input: ViewInput): GameView {
     revealedScore: input.revealedScore,
     practice,
     showCountdown: input.showCountdown !== false,
+    showInstallLink: showRecap && input.showInstallLink === true,
   };
 }
 
@@ -179,6 +183,7 @@ export function isGameView(value: unknown): value is GameView {
     typeof record['recap'] === 'string' &&
     Array.isArray(record['results']) &&
     typeof record['practice'] === 'boolean' &&
-    typeof record['showCountdown'] === 'boolean'
+    typeof record['showCountdown'] === 'boolean' &&
+    typeof record['showInstallLink'] === 'boolean'
   );
 }

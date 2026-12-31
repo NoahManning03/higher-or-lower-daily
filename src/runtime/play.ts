@@ -16,6 +16,7 @@ import {
 import { ensureScore, readBoard } from './board.ts';
 import { KEYS } from './keys.ts';
 import { acquireLock, releaseLock } from './lock.ts';
+import { currentUserModeratesThisSubreddit, resetModeratorCache } from './moderator.ts';
 import { loadPuzzle, readPuzzleKind, type PuzzleLoad } from './puzzle.ts';
 
 function expiresIn(seconds: number): Date {
@@ -238,6 +239,8 @@ async function render(
   const showBoard =
     !assembled.practice && (assembled.status === 'done' || assembled.status === 'closed' || assembled.status === 'login');
   const board = showBoard ? await readBoard(date, userId) : { rows: [], yourPlace: null };
+  const finished = assembled.progress?.completed === true && (assembled.status === 'done' || assembled.status === 'closed');
+  const showInstallLink = finished ? await currentUserModeratesThisSubreddit() : false;
   return buildView({
     status: assembled.status,
     puzzle: assembled.puzzle,
@@ -253,6 +256,7 @@ async function render(
     date,
     practice: assembled.practice,
     showCountdown: assembled.showCountdown,
+    showInstallLink,
   });
 }
 
@@ -317,6 +321,7 @@ async function progressFor(date: string, userId: string | undefined, resolved: R
 }
 
 export async function currentView(nowMs: number): Promise<GameView> {
+  resetModeratorCache();
   const today = utcDateString(nowMs);
   const dated = await puzzleDate(nowMs);
   if (!dated.ok) return dateError(nowMs);
@@ -355,6 +360,7 @@ async function applyRound(
 }
 
 export async function guessView(guess: Guess, nowMs: number): Promise<GameView> {
+  resetModeratorCache();
   const today = utcDateString(nowMs);
   const dated = await puzzleDate(nowMs);
   if (!dated.ok) return dateError(nowMs);
@@ -400,6 +406,7 @@ export async function guessView(guess: Guess, nowMs: number): Promise<GameView> 
 }
 
 export async function replayPractice(nowMs: number): Promise<GameView> {
+  resetModeratorCache();
   const today = utcDateString(nowMs);
   const dated = await puzzleDate(nowMs);
   if (!dated.ok) return dateError(nowMs);

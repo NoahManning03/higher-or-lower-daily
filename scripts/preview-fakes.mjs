@@ -95,6 +95,16 @@ export const reddit = {
   async getUserById(id) {
     return id === 't2_preview1' ? { username: 'previewplayer' } : undefined;
   },
+  async getCurrentUsername() {
+    return context.userId === 't2_preview1' ? 'previewplayer' : undefined;
+  },
+  getModerators() {
+    return {
+      async get() {
+        return [];
+      },
+    };
+  },
 };
 
 class FakeRedis {

@@ -154,7 +154,21 @@ const timeframesRequested: string[] = [];
 let listingFails = false;
 let postReadFails = false;
 
-const NAMES: Record<string, string> = { t2_alice1: 'alice', t2_bob22: 'bob', t2_carol3: 'carol' };
+const NAMES: Record<string, string> = {
+  t2_alice1: 'alice',
+  t2_bob22: 'bob',
+  t2_carol3: 'carol',
+  t2_modxx: 'moderator',
+  t2_other: 'othermod',
+};
+
+/** Moderators of each subreddit. othermod mods OtherSub only. */
+const MODS: Record<string, string[]> = {
+  ExampleSub: ['moderator'],
+  OtherSub: ['othermod'],
+};
+let moderatorListingFails = false;
+const moderatorRequests: { subredditName: string; username: string | undefined }[] = [];
 
 const reddit = {
   getTopPosts(options: { timeframe: string }) {
@@ -174,6 +188,23 @@ const reddit = {
   async getUserById(id: string): Promise<{ username: string } | undefined> {
     const name = NAMES[id];
     return name ? { username: name } : undefined;
+  },
+  async getCurrentUsername(): Promise<string | undefined> {
+    const id = context['userId'];
+    return typeof id === 'string' ? NAMES[id] : undefined;
+  },
+  getModerators(options: { subredditName: string; username?: string }) {
+    moderatorRequests.push({ subredditName: options.subredditName, username: options.username });
+    return {
+      async get(): Promise<{ username: string }[]> {
+        if (moderatorListingFails) throw new Error('moderators down');
+        const names = MODS[options.subredditName] ?? [];
+        const wanted = options.username?.trim().toLowerCase();
+        return names
+          .filter((name) => !wanted || name.toLowerCase() === wanted)
+          .map((username) => ({ username }));
+      },
+    };
   },
 };
 
@@ -203,6 +234,8 @@ beforeEach(() => {
   timeframesRequested.length = 0;
   listingFails = false;
   postReadFails = false;
+  moderatorListingFails = false;
+  moderatorRequests.length = 0;
   for (const key of Object.keys(settingValues)) delete settingValues[key];
   context['subredditName'] = 'ExampleSub';
   context['userId'] = undefined;
@@ -273,6 +306,7 @@ describe('gameplay through the /api/state and /api/guess code paths', () => {
     assert.match(perfect.recap, /10\/10/);
     assert.match(perfect.recap, /https:\/\/www\.reddit\.com\/r\/ExampleSub\//);
     assert.equal(perfect.recap.includes('Post '), false);
+    assert.equal(perfect.showInstallLink, false);
 
     asUser('t2_bob22');
     await currentView(DAY1);
@@ -555,6 +589,7 @@ describe('practice round when the community cannot build a daily puzzle', () => 
     assert.match(finished.recap, /https:\/\/www\.reddit\.com\/r\/ExampleSub\//);
     assert.equal(finished.recap.includes('Streak'), false);
     assert.equal(finished.recap.includes(PRACTICE_POSTS[0]?.title ?? 'missing'), false);
+    assert.equal(finished.showInstallLink, false);
     assert.equal(finished.streak, 0);
     assert.equal(finished.leaderboard.length, 0);
     assert.equal(await redis.get('puzzle:2026-12-09'), undefined);
@@ -812,5 +847,46 @@ describe('minimum score gap', () => {
     await currentView(DAY1 + 1000);
     const second = (await storedPuzzle('2026-12-09')).posts.map((post) => post.id);
     assert.deepEqual(second, first);
+  });
+});
+
+describe('moderator install link', () => {
+  it('hides the install link from an ordinary player who finished', async () => {
+    asUser('t2_alice1');
+    await currentView(DAY1);
+    const finished = await playRun('2026-12-09', DAY1);
+    assert.equal(finished.status, 'done');
+    assert.equal(finished.showInstallLink, false);
+    assert.match(finished.recap, /https:\/\/www\.reddit\.com\/r\/ExampleSub\//);
+  });
+
+  it('shows the install link to a moderator of this subreddit after they finish', async () => {
+    asUser('t2_modxx');
+    const playing = await currentView(DAY1);
+    assert.equal(playing.showInstallLink, false);
+    const finished = await playRun('2026-12-09', DAY1);
+    assert.equal(finished.status, 'done');
+    assert.equal(finished.showInstallLink, true);
+    assert.equal(moderatorRequests.at(-1)?.subredditName, 'ExampleSub');
+    assert.equal(moderatorRequests.at(-1)?.username, 'moderator');
+  });
+
+  it('hides the install link from a moderator of a different subreddit', async () => {
+    asUser('t2_other');
+    await currentView(DAY1);
+    const finished = await playRun('2026-12-09', DAY1);
+    assert.equal(finished.status, 'done');
+    assert.equal(finished.showInstallLink, false);
+    assert.equal(moderatorRequests.at(-1)?.subredditName, 'ExampleSub');
+    assert.equal(moderatorRequests.at(-1)?.username, 'othermod');
+  });
+
+  it('hides the install link when the moderator listing fails', async () => {
+    asUser('t2_modxx');
+    await currentView(DAY1);
+    moderatorListingFails = true;
+    const finished = await playRun('2026-12-09', DAY1);
+    assert.equal(finished.status, 'done');
+    assert.equal(finished.showInstallLink, false);
   });
 });

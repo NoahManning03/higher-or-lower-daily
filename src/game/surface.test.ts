@@ -118,7 +118,7 @@ describe('surfaceFor', () => {
 
     const expanded = surfaceFor(view, 'expanded');
     assert.equal(expanded.showRecap, true);
-    assert.equal(expanded.showInstallLink, true);
+    assert.equal(expanded.showInstallLink, false);
     assert.equal(expanded.showRounds, true);
     assert.equal(expanded.showLeaderboard, true);
     assert.equal(expanded.expandLabel, '');
@@ -127,6 +127,20 @@ describe('surfaceFor', () => {
     assert.equal(expanded.leaderboardNote, '');
     assert.match(view.recap, /https:\/\/www\.reddit\.com\/r\/example\//);
     assert.equal(view.recap.includes('Title'), false);
+    assert.equal(view.showInstallLink, false);
+
+    const moderatorView = buildView({
+      ...base,
+      status: 'done',
+      progress: finishedProgress(),
+      message: 'That is today’s puzzle. The next one starts at 00:00 UTC.',
+      lastCorrect: true,
+      revealedScore: 2100,
+      showInstallLink: true,
+    });
+    assert.equal(surfaceFor(moderatorView, 'inline').showInstallLink, false);
+    assert.equal(surfaceFor(moderatorView, 'expanded').showInstallLink, true);
+    assert.equal(surfaceFor(moderatorView, 'expanded').showRecap, true);
   });
 
   it('uses the same finished summary when the puzzle has closed', () => {
@@ -143,7 +157,21 @@ describe('surfaceFor', () => {
     assert.equal(inline.scoreLabel, view.date);
     assertInlineHidesLongContent(view);
     assert.equal(surfaceFor(view, 'expanded').showRecap, true);
-    assert.equal(surfaceFor(view, 'expanded').showInstallLink, true);
+    assert.equal(surfaceFor(view, 'expanded').showInstallLink, false);
+    assert.equal(
+      surfaceFor(
+        buildView({
+          ...base,
+          status: 'closed',
+          progress: finishedProgress(),
+          message: 'You finished this puzzle. A new one starts at 00:00 UTC.',
+          streak: { streak: 0, best: 0, lastDate: null },
+          showInstallLink: true,
+        }),
+        'expanded',
+      ).showInstallLink,
+      true,
+    );
   });
 
   it('shortens the empty state inline and keeps the moderator note for expanded mode', () => {
@@ -284,7 +312,7 @@ describe('surfaceFor', () => {
     const expanded = surfaceFor(view, 'expanded');
     assert.equal(expanded.showReplay, true);
     assert.equal(expanded.showRecap, true);
-    assert.equal(expanded.showInstallLink, true);
+    assert.equal(expanded.showInstallLink, false);
     assert.equal(expanded.showRounds, true);
     assert.equal(expanded.showLeaderboard, false);
     assert.match(view.recap, /Practice/);

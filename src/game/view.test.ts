@@ -47,6 +47,8 @@ describe('buildView', () => {
     assert.equal(JSON.stringify(view).includes('1111'), false);
     assert.equal(view.rounds.length, 0);
     assert.equal(view.recap, '');
+    assert.equal(view.showInstallLink, false);
+    assert.equal(buildView({ ...base, status: 'ready', progress: emptyProgress(), showInstallLink: true }).showInstallLink, false);
   });
 
   it('reveals every judged pair only after the puzzle is finished', () => {
@@ -65,7 +67,12 @@ describe('buildView', () => {
     assert.match(done.recap, /https:\/\/www\.reddit\.com\/r\/example\//);
     assert.equal(done.recap.includes('Title'), false);
     assert.equal(done.recap.includes('1111'), false);
+    assert.equal(done.showInstallLink, false);
     assert.equal(done.anchor, null);
+
+    const moderatorDone = buildView({ ...base, status: 'done', progress, showInstallLink: true });
+    assert.equal(moderatorDone.showInstallLink, true);
+    assert.equal(moderatorDone.recap, done.recap);
 
     const closed = buildView({ ...base, status: 'closed', progress: emptyProgress(), message: 'Closed' });
     assert.equal(closed.rounds.length, 0);
