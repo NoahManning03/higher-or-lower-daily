@@ -168,7 +168,13 @@ const MODS: Record<string, string[]> = {
   OtherSub: ['othermod'],
 };
 let moderatorListingFails = false;
+let hangModeratorListing = false;
+let hangUsernameLookup = false;
 const moderatorRequests: { subredditName: string; username: string | undefined }[] = [];
+
+function hang<T>(): Promise<T> {
+  return new Promise(() => {});
+}
 
 const reddit = {
   getTopPosts(options: { timeframe: string }) {
@@ -190,6 +196,7 @@ const reddit = {
     return name ? { username: name } : undefined;
   },
   async getCurrentUsername(): Promise<string | undefined> {
+    if (hangUsernameLookup) return hang();
     const id = context['userId'];
     return typeof id === 'string' ? NAMES[id] : undefined;
   },
@@ -197,6 +204,7 @@ const reddit = {
     moderatorRequests.push({ subredditName: options.subredditName, username: options.username });
     return {
       async get(): Promise<{ username: string }[]> {
+        if (hangModeratorListing) return hang();
         if (moderatorListingFails) throw new Error('moderators down');
         const names = MODS[options.subredditName] ?? [];
         const wanted = options.username?.trim().toLowerCase();
@@ -214,9 +222,9 @@ const settings = {
   },
 };
 
-let currentView: (nowMs: number) => Promise<GameView>;
-let guessView: (guess: Guess, nowMs: number) => Promise<GameView>;
-let replayPractice: (nowMs: number) => Promise<GameView>;
+let currentView: (nowMs: number, options?: { checkModerators?: boolean }) => Promise<GameView>;
+let guessView: (guess: Guess, nowMs: number, options?: { checkModerators?: boolean }) => Promise<GameView>;
+let replayPractice: (nowMs: number, options?: { checkModerators?: boolean }) => Promise<GameView>;
 
 before(async () => {
   mock.module('@devvit/web/server', {
@@ -235,6 +243,8 @@ beforeEach(() => {
   listingFails = false;
   postReadFails = false;
   moderatorListingFails = false;
+  hangModeratorListing = false;
+  hangUsernameLookup = false;
   moderatorRequests.length = 0;
   for (const key of Object.keys(settingValues)) delete settingValues[key];
   context['subredditName'] = 'ExampleSub';
@@ -888,5 +898,65 @@ describe('moderator install link', () => {
     const finished = await playRun('2026-12-09', DAY1);
     assert.equal(finished.status, 'done');
     assert.equal(finished.showInstallLink, false);
+  });
+
+  it('returns a finished recap quickly when the moderator listing never resolves', async () => {
+    asUser('t2_modxx');
+    await currentView(DAY1);
+    const finished = await playRun('2026-12-09', DAY1);
+    assert.equal(finished.status, 'done');
+    hangModeratorListing = true;
+    const started = Date.now();
+    const view = await currentView(DAY1 + 20_000);
+    const elapsed = Date.now() - started;
+    assert.equal(view.status, 'done');
+    assert.equal(view.recap !== '', true);
+    assert.equal(view.showInstallLink, false);
+    assert.equal(elapsed < 2000, true);
+  });
+
+  it('returns the final-guess recap quickly when the username lookup never resolves', async () => {
+    asUser('t2_modxx');
+    await currentView(DAY1);
+    const puzzle = await storedPuzzle('2026-12-09');
+    for (let round = 0; round < 9; round++) {
+      const anchor = puzzle.posts[round];
+      const next = puzzle.posts[round + 1];
+      assert.ok(anchor && next);
+      const guess: Guess = next.score > anchor.score ? 'higher' : 'lower';
+      await guessView(guess, DAY1 + round * 1000);
+    }
+    hangUsernameLookup = true;
+    const anchor = puzzle.posts[9];
+    const next = puzzle.posts[10];
+    assert.ok(anchor && next);
+    const lastGuess: Guess = next.score > anchor.score ? 'higher' : 'lower';
+    const started = Date.now();
+    const finished = await guessView(lastGuess, DAY1 + 10_000);
+    const elapsed = Date.now() - started;
+    assert.equal(finished.status, 'done');
+    assert.equal(finished.recap !== '', true);
+    assert.equal(finished.showInstallLink, false);
+    assert.equal(elapsed < 2000, true);
+  });
+
+  it('does not check moderators for an inline finished view', async () => {
+    asUser('t2_modxx');
+    await currentView(DAY1, { checkModerators: false });
+    const puzzle = await storedPuzzle('2026-12-09');
+    let view: GameView | undefined;
+    for (let round = 0; round < 10; round++) {
+      const anchor = puzzle.posts[round];
+      const next = puzzle.posts[round + 1];
+      assert.ok(anchor && next);
+      const guess: Guess = next.score > anchor.score ? 'higher' : 'lower';
+      view = await guessView(guess, DAY1 + round * 1000, { checkModerators: false });
+    }
+    assert.equal(view?.status, 'done');
+    assert.equal(view?.showInstallLink, false);
+    assert.equal(moderatorRequests.length, 0);
+    const expanded = await currentView(DAY1 + 20_000);
+    assert.equal(expanded.showInstallLink, true);
+    assert.equal(moderatorRequests.length > 0, true);
   });
 });

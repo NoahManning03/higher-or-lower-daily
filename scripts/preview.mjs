@@ -126,13 +126,14 @@ async function handleApi(pathname, body) {
     control.failNext = false;
     throw new Error('preview forced failure');
   }
-  if (pathname === '/api/state') return withMaxTitles(await currentView(Date.now()));
+  const options = { checkModerators: body?.mode !== 'inline' };
+  if (pathname === '/api/state') return withMaxTitles(await currentView(Date.now(), options));
   if (pathname === '/api/guess') {
     const guess = parseGuess(body?.choice);
     if (!guess) return { statusCode: 400, body: errorView('Choose Higher or Lower.', Date.now(), context.subredditName) };
-    return withMaxTitles(await guessView(guess, Date.now()));
+    return withMaxTitles(await guessView(guess, Date.now(), options));
   }
-  if (pathname === '/api/practice/replay') return withMaxTitles(await replayPractice(Date.now()));
+  if (pathname === '/api/practice/replay') return withMaxTitles(await replayPractice(Date.now(), options));
   return null;
 }
 

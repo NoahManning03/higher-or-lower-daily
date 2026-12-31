@@ -369,6 +369,8 @@ describe('inline entry contract', () => {
     assert.match(client, /Copy install link/);
     assert.match(client, /Open install page/);
     assert.match(client, /navigateTo\(INSTALL_PAGE_URL\)/);
+    assert.match(client, /mode/);
+    assert.match(client, /\/api\/state/);
     assert.equal(client.includes('window.open'), false);
     assert.equal(client.includes('window.location'), false);
     assert.match(css, /-webkit-line-clamp:\s*4/);

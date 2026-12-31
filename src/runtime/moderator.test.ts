@@ -23,10 +23,17 @@ const MODS: Record<string, string[]> = {
 };
 
 let listingFails = false;
+let hangListing = false;
+let hangUsername = false;
 const requested: { subredditName: string; username: string | undefined }[] = [];
+
+function hang<T>(): Promise<T> {
+  return new Promise(() => {});
+}
 
 const reddit = {
   async getCurrentUsername(): Promise<string | undefined> {
+    if (hangUsername) return hang();
     const id = context.userId;
     return id ? NAMES[id] : undefined;
   },
@@ -38,6 +45,7 @@ const reddit = {
     requested.push({ subredditName: options.subredditName, username: options.username });
     return {
       async get(): Promise<{ username: string }[]> {
+        if (hangListing) return hang();
         if (listingFails) throw new Error('moderators down');
         const names = MODS[options.subredditName] ?? [];
         const wanted = options.username?.trim().toLowerCase();
@@ -63,6 +71,8 @@ before(async () => {
 
 beforeEach(() => {
   listingFails = false;
+  hangListing = false;
+  hangUsername = false;
   requested.length = 0;
   context.subredditName = 'ExampleSub';
   context.userId = 't2_modxx';
@@ -98,5 +108,24 @@ describe('currentUserModeratesThisSubreddit', () => {
     assert.equal(await currentUserModeratesThisSubreddit(), true);
     assert.equal(await currentUserModeratesThisSubreddit(), true);
     assert.equal(requested.length, 1);
+  });
+
+  it('treats a hung moderator listing as not a moderator', async () => {
+    hangListing = true;
+    const started = Date.now();
+    assert.equal(await currentUserModeratesThisSubreddit(), false);
+    const elapsed = Date.now() - started;
+    assert.equal(elapsed >= 900, true);
+    assert.equal(elapsed < 2000, true);
+  });
+
+  it('treats a hung username lookup as not a moderator', async () => {
+    hangUsername = true;
+    const started = Date.now();
+    assert.equal(await currentUserModeratesThisSubreddit(), false);
+    const elapsed = Date.now() - started;
+    assert.equal(elapsed >= 900, true);
+    assert.equal(elapsed < 2000, true);
+    assert.equal(requested.length, 0);
   });
 });

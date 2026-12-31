@@ -23,17 +23,22 @@ import {
   parseHour,
 } from './game/settings.ts';
 import { errorView } from './game/view.ts';
-import { currentView, guessView, replayPractice } from './runtime/play.ts';
+import { currentView, guessView, replayPractice, type PlayViewOptions } from './runtime/play.ts';
 import { createDailyPost } from './runtime/post.ts';
 import { ensureDailySchedule, requestScheduleUpdate } from './runtime/schedule.ts';
 import { sendInstallWelcome } from './runtime/welcome.ts';
 
 const app = new Hono();
 
+function playOptions(body: unknown): PlayViewOptions {
+  if (!body || typeof body !== 'object') return {};
+  return { checkModerators: (body as { mode?: unknown }).mode !== 'inline' };
+}
+
 app.post('/api/state', async (c) => {
-  await c.req.json().catch(() => ({}));
+  const body = await c.req.json().catch(() => ({}));
   try {
-    return c.json(await currentView(Date.now()));
+    return c.json(await currentView(Date.now(), playOptions(body)));
   } catch (error) {
     console.error('Could not load the game', error instanceof Error ? error.message : 'unknown');
     return c.json(errorView('Could not load the game. Try again in a minute.', Date.now(), context.subredditName));
@@ -41,13 +46,13 @@ app.post('/api/state', async (c) => {
 });
 
 app.post('/api/guess', async (c) => {
-  const body = await c.req.json<{ choice?: unknown }>().catch(() => ({ choice: undefined }));
+  const body = await c.req.json<{ choice?: unknown; mode?: unknown }>().catch(() => ({ choice: undefined }));
   const guess = parseGuess(body.choice);
   if (!guess) {
     return c.json(errorView('Choose Higher or Lower.', Date.now(), context.subredditName), 400);
   }
   try {
-    return c.json(await guessView(guess, Date.now()));
+    return c.json(await guessView(guess, Date.now(), playOptions(body)));
   } catch (error) {
     console.error('Could not save a guess', error instanceof Error ? error.message : 'unknown');
     return c.json(errorView('Could not save that guess. Try again in a minute.', Date.now(), context.subredditName));
@@ -55,9 +60,9 @@ app.post('/api/guess', async (c) => {
 });
 
 app.post('/api/practice/replay', async (c) => {
-  await c.req.json().catch(() => ({}));
+  const body = await c.req.json().catch(() => ({}));
   try {
-    return c.json(await replayPractice(Date.now()));
+    return c.json(await replayPractice(Date.now(), playOptions(body)));
   } catch (error) {
     console.error('Could not restart practice', error instanceof Error ? error.message : 'unknown');
     return c.json(errorView('Could not start another practice round. Try again in a minute.', Date.now(), context.subredditName));

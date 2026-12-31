@@ -41,13 +41,19 @@ function followHostMode(): void {
   const next = readMode();
   if (next === mode) return;
   applyMode(next);
+  // Inline loads skip the moderator check. Refresh when the host expands so a
+  // moderator can still receive the install link on the recap.
+  if (next === 'expanded') {
+    void load();
+    return;
+  }
   if (latest) render(latest, false);
 }
 
 async function load(): Promise<void> {
   renderMessage('Loading the puzzle…');
   try {
-    render(await postJson('/api/state', {}), false);
+    render(await postJson('/api/state', { mode }), false);
   } catch {
     renderMessage('Could not load the game. Try again in a minute.');
     root.append(button('Refresh', () => void load(), 'secondary'));
@@ -60,7 +66,7 @@ async function guess(choice: 'higher' | 'lower'): Promise<void> {
   const actions = root.querySelectorAll('button');
   for (const node of actions) node.disabled = true;
   try {
-    render(await postJson('/api/guess', { choice }), true);
+    render(await postJson('/api/guess', { choice, mode }), true);
   } catch {
     renderMessage('Could not save that guess. Try again in a minute.');
     root.append(button('Refresh', () => void load(), 'secondary'));
@@ -75,7 +81,7 @@ async function replay(): Promise<void> {
   const actions = root.querySelectorAll('button');
   for (const node of actions) node.disabled = true;
   try {
-    render(await postJson('/api/practice/replay', {}), false);
+    render(await postJson('/api/practice/replay', { mode }), false);
   } catch {
     renderMessage('Could not start another practice round. Try again in a minute.');
     root.append(button('Refresh', () => void load(), 'secondary'));
