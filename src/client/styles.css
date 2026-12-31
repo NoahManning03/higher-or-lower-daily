@@ -311,3 +311,29 @@ details[open] summary {
 .you {
   font-weight: 700;
 }
+
+.copy-status:empty {
+  display: none;
+}
+
+.copy-status.good {
+  color: var(--good);
+  font-weight: 700;
+}
+
+.copy-status.bad {
+  color: var(--bad);
+  font-weight: 700;
+}
+
+.install {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 4px;
+}
+
+.install-url {
+  overflow-wrap: anywhere;
+  font-size: 0.85rem;
+}

@@ -154,7 +154,27 @@ const timeframesRequested: string[] = [];
 let listingFails = false;
 let postReadFails = false;
 
-const NAMES: Record<string, string> = { t2_alice1: 'alice', t2_bob22: 'bob', t2_carol3: 'carol' };
+const NAMES: Record<string, string> = {
+  t2_alice1: 'alice',
+  t2_bob22: 'bob',
+  t2_carol3: 'carol',
+  t2_modxx: 'moderator',
+  t2_other: 'othermod',
+};
+
+/** Moderators of each subreddit. othermod mods OtherSub only. */
+const MODS: Record<string, string[]> = {
+  ExampleSub: ['moderator'],
+  OtherSub: ['othermod'],
+};
+let moderatorListingFails = false;
+let hangModeratorListing = false;
+let hangUsernameLookup = false;
+const moderatorRequests: { subredditName: string; username: string | undefined }[] = [];
+
+function hang<T>(): Promise<T> {
+  return new Promise(() => {});
+}
 
 const reddit = {
   getTopPosts(options: { timeframe: string }) {
@@ -175,6 +195,25 @@ const reddit = {
     const name = NAMES[id];
     return name ? { username: name } : undefined;
   },
+  async getCurrentUsername(): Promise<string | undefined> {
+    if (hangUsernameLookup) return hang();
+    const id = context['userId'];
+    return typeof id === 'string' ? NAMES[id] : undefined;
+  },
+  getModerators(options: { subredditName: string; username?: string }) {
+    moderatorRequests.push({ subredditName: options.subredditName, username: options.username });
+    return {
+      async get(): Promise<{ username: string }[]> {
+        if (hangModeratorListing) return hang();
+        if (moderatorListingFails) throw new Error('moderators down');
+        const names = MODS[options.subredditName] ?? [];
+        const wanted = options.username?.trim().toLowerCase();
+        return names
+          .filter((name) => !wanted || name.toLowerCase() === wanted)
+          .map((username) => ({ username }));
+      },
+    };
+  },
 };
 
 const settings = {
@@ -183,9 +222,9 @@ const settings = {
   },
 };
 
-let currentView: (nowMs: number) => Promise<GameView>;
-let guessView: (guess: Guess, nowMs: number) => Promise<GameView>;
-let replayPractice: (nowMs: number) => Promise<GameView>;
+let currentView: (nowMs: number, options?: { checkModerators?: boolean }) => Promise<GameView>;
+let guessView: (guess: Guess, nowMs: number, options?: { checkModerators?: boolean }) => Promise<GameView>;
+let replayPractice: (nowMs: number, options?: { checkModerators?: boolean }) => Promise<GameView>;
 
 before(async () => {
   mock.module('@devvit/web/server', {
@@ -203,6 +242,10 @@ beforeEach(() => {
   timeframesRequested.length = 0;
   listingFails = false;
   postReadFails = false;
+  moderatorListingFails = false;
+  hangModeratorListing = false;
+  hangUsernameLookup = false;
+  moderatorRequests.length = 0;
   for (const key of Object.keys(settingValues)) delete settingValues[key];
   context['subredditName'] = 'ExampleSub';
   context['userId'] = undefined;
@@ -271,6 +314,9 @@ describe('gameplay through the /api/state and /api/guess code paths', () => {
     assert.deepEqual(perfect.results, Array(10).fill('correct'));
     assert.equal(perfect.rounds.length, 10);
     assert.match(perfect.recap, /10\/10/);
+    assert.match(perfect.recap, /https:\/\/www\.reddit\.com\/r\/ExampleSub\//);
+    assert.equal(perfect.recap.includes('Post '), false);
+    assert.equal(perfect.showInstallLink, false);
 
     asUser('t2_bob22');
     await currentView(DAY1);
@@ -282,6 +328,7 @@ describe('gameplay through the /api/state and /api/guess code paths', () => {
       ['correct', 'wrong', 'correct', 'correct', 'wrong', 'correct', 'correct', 'correct', 'wrong', 'correct'],
     );
     assert.match(mixed.recap, /7\/10/);
+    assert.match(mixed.recap, /Play in r\/ExampleSub: https:\/\/www\.reddit\.com\/r\/ExampleSub\//);
   });
 
   it('reveals each score only after the guess and advances round by round', async () => {
@@ -549,7 +596,10 @@ describe('practice round when the community cannot build a daily puzzle', () => 
     assert.equal(finished.practice, true);
     assert.equal(finished.points, 8);
     assert.match(finished.recap, /Practice/);
+    assert.match(finished.recap, /https:\/\/www\.reddit\.com\/r\/ExampleSub\//);
     assert.equal(finished.recap.includes('Streak'), false);
+    assert.equal(finished.recap.includes(PRACTICE_POSTS[0]?.title ?? 'missing'), false);
+    assert.equal(finished.showInstallLink, false);
     assert.equal(finished.streak, 0);
     assert.equal(finished.leaderboard.length, 0);
     assert.equal(await redis.get('puzzle:2026-12-09'), undefined);
@@ -807,5 +857,106 @@ describe('minimum score gap', () => {
     await currentView(DAY1 + 1000);
     const second = (await storedPuzzle('2026-12-09')).posts.map((post) => post.id);
     assert.deepEqual(second, first);
+  });
+});
+
+describe('moderator install link', () => {
+  it('hides the install link from an ordinary player who finished', async () => {
+    asUser('t2_alice1');
+    await currentView(DAY1);
+    const finished = await playRun('2026-12-09', DAY1);
+    assert.equal(finished.status, 'done');
+    assert.equal(finished.showInstallLink, false);
+    assert.match(finished.recap, /https:\/\/www\.reddit\.com\/r\/ExampleSub\//);
+  });
+
+  it('shows the install link to a moderator of this subreddit after they finish', async () => {
+    asUser('t2_modxx');
+    const playing = await currentView(DAY1);
+    assert.equal(playing.showInstallLink, false);
+    const finished = await playRun('2026-12-09', DAY1);
+    assert.equal(finished.status, 'done');
+    assert.equal(finished.showInstallLink, true);
+    assert.equal(moderatorRequests.at(-1)?.subredditName, 'ExampleSub');
+    assert.equal(moderatorRequests.at(-1)?.username, 'moderator');
+  });
+
+  it('hides the install link from a moderator of a different subreddit', async () => {
+    asUser('t2_other');
+    await currentView(DAY1);
+    const finished = await playRun('2026-12-09', DAY1);
+    assert.equal(finished.status, 'done');
+    assert.equal(finished.showInstallLink, false);
+    assert.equal(moderatorRequests.at(-1)?.subredditName, 'ExampleSub');
+    assert.equal(moderatorRequests.at(-1)?.username, 'othermod');
+  });
+
+  it('hides the install link when the moderator listing fails', async () => {
+    asUser('t2_modxx');
+    await currentView(DAY1);
+    moderatorListingFails = true;
+    const finished = await playRun('2026-12-09', DAY1);
+    assert.equal(finished.status, 'done');
+    assert.equal(finished.showInstallLink, false);
+  });
+
+  it('returns a finished recap quickly when the moderator listing never resolves', async () => {
+    asUser('t2_modxx');
+    await currentView(DAY1);
+    const finished = await playRun('2026-12-09', DAY1);
+    assert.equal(finished.status, 'done');
+    hangModeratorListing = true;
+    const started = Date.now();
+    const view = await currentView(DAY1 + 20_000);
+    const elapsed = Date.now() - started;
+    assert.equal(view.status, 'done');
+    assert.equal(view.recap !== '', true);
+    assert.equal(view.showInstallLink, false);
+    assert.equal(elapsed < 2000, true);
+  });
+
+  it('returns the final-guess recap quickly when the username lookup never resolves', async () => {
+    asUser('t2_modxx');
+    await currentView(DAY1);
+    const puzzle = await storedPuzzle('2026-12-09');
+    for (let round = 0; round < 9; round++) {
+      const anchor = puzzle.posts[round];
+      const next = puzzle.posts[round + 1];
+      assert.ok(anchor && next);
+      const guess: Guess = next.score > anchor.score ? 'higher' : 'lower';
+      await guessView(guess, DAY1 + round * 1000);
+    }
+    hangUsernameLookup = true;
+    const anchor = puzzle.posts[9];
+    const next = puzzle.posts[10];
+    assert.ok(anchor && next);
+    const lastGuess: Guess = next.score > anchor.score ? 'higher' : 'lower';
+    const started = Date.now();
+    const finished = await guessView(lastGuess, DAY1 + 10_000);
+    const elapsed = Date.now() - started;
+    assert.equal(finished.status, 'done');
+    assert.equal(finished.recap !== '', true);
+    assert.equal(finished.showInstallLink, false);
+    assert.equal(elapsed < 2000, true);
+  });
+
+  it('does not check moderators for an inline finished view', async () => {
+    asUser('t2_modxx');
+    await currentView(DAY1, { checkModerators: false });
+    const puzzle = await storedPuzzle('2026-12-09');
+    let view: GameView | undefined;
+    for (let round = 0; round < 10; round++) {
+      const anchor = puzzle.posts[round];
+      const next = puzzle.posts[round + 1];
+      assert.ok(anchor && next);
+      const guess: Guess = next.score > anchor.score ? 'higher' : 'lower';
+      view = await guessView(guess, DAY1 + round * 1000, { checkModerators: false });
+    }
+    assert.equal(view?.status, 'done');
+    assert.equal(view?.showInstallLink, false);
+    assert.equal(moderatorRequests.length, 0);
+    const expanded = await currentView(DAY1 + 20_000);
+    assert.equal(expanded.showInstallLink, true);
+    assert.equal(moderatorRequests.length > 0, true);
   });
 });

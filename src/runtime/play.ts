@@ -16,6 +16,7 @@ import {
 import { ensureScore, readBoard } from './board.ts';
 import { KEYS } from './keys.ts';
 import { acquireLock, releaseLock } from './lock.ts';
+import { currentUserModeratesThisSubreddit, resetModeratorCache } from './moderator.ts';
 import { loadPuzzle, readPuzzleKind, type PuzzleLoad } from './puzzle.ts';
 
 function expiresIn(seconds: number): Date {
@@ -217,12 +218,18 @@ function assemble(
   return { status: 'ready', puzzle, progress, streak, message: '', practice: false, showCountdown: true };
 }
 
+export type PlayViewOptions = {
+  /** Inline views never show the install link, so they skip the moderator lookup. */
+  checkModerators?: boolean;
+};
+
 async function render(
   date: string,
   nowMs: number,
   userId: string | undefined,
   assembled: Assembled,
   last: { correct: boolean; revealed: number } | null,
+  options: PlayViewOptions = {},
 ): Promise<GameView> {
   const subreddit = context.subredditName;
   if (userId && assembled.progress?.completed && !assembled.practice) {
@@ -238,6 +245,9 @@ async function render(
   const showBoard =
     !assembled.practice && (assembled.status === 'done' || assembled.status === 'closed' || assembled.status === 'login');
   const board = showBoard ? await readBoard(date, userId) : { rows: [], yourPlace: null };
+  const finished = assembled.progress?.completed === true && (assembled.status === 'done' || assembled.status === 'closed');
+  const showInstallLink =
+    finished && options.checkModerators !== false ? await currentUserModeratesThisSubreddit() : false;
   return buildView({
     status: assembled.status,
     puzzle: assembled.puzzle,
@@ -253,6 +263,7 @@ async function render(
     date,
     practice: assembled.practice,
     showCountdown: assembled.showCountdown,
+    showInstallLink,
   });
 }
 
@@ -316,7 +327,8 @@ async function progressFor(date: string, userId: string | undefined, resolved: R
   return null;
 }
 
-export async function currentView(nowMs: number): Promise<GameView> {
+export async function currentView(nowMs: number, options: PlayViewOptions = {}): Promise<GameView> {
+  resetModeratorCache();
   const today = utcDateString(nowMs);
   const dated = await puzzleDate(nowMs);
   if (!dated.ok) return dateError(nowMs);
@@ -324,7 +336,7 @@ export async function currentView(nowMs: number): Promise<GameView> {
   const userId = isUserId(context.userId) ? context.userId : undefined;
   const resolved = await resolvePost(date, today, nowMs);
   const assembled = assemble(date, today, userId, resolved, await progressFor(date, userId, resolved));
-  return render(date, nowMs, userId, assembled, null);
+  return render(date, nowMs, userId, assembled, null, options);
 }
 
 async function applyRound(
@@ -336,12 +348,13 @@ async function applyRound(
   existing: Progress | null,
   guess: Guess,
   write: (progress: Progress) => Promise<void>,
+  options: PlayViewOptions,
 ): Promise<GameView> {
   const today = utcDateString(nowMs);
   const subreddit = context.subredditName;
   if (existing?.completed) {
     const assembled = assemble(date, today, userId, resolved, existing);
-    return render(date, nowMs, userId, assembled, null);
+    return render(date, nowMs, userId, assembled, null, options);
   }
   const progress = existing ?? emptyProgress();
   const anchor = puzzle.posts[progress.round];
@@ -351,22 +364,23 @@ async function applyRound(
   const updated = applyGuess(progress, outcome);
   await write(updated);
   const assembled = assemble(date, today, userId, resolved, updated);
-  return render(date, nowMs, userId, assembled, { correct: outcome === 'correct', revealed: next.score });
+  return render(date, nowMs, userId, assembled, { correct: outcome === 'correct', revealed: next.score }, options);
 }
 
-export async function guessView(guess: Guess, nowMs: number): Promise<GameView> {
+export async function guessView(guess: Guess, nowMs: number, options: PlayViewOptions = {}): Promise<GameView> {
+  resetModeratorCache();
   const today = utcDateString(nowMs);
   const dated = await puzzleDate(nowMs);
   if (!dated.ok) return dateError(nowMs);
   const date = dated.date;
   const subreddit = context.subredditName;
   const userId = isUserId(context.userId) ? context.userId : undefined;
-  if (!userId) return currentView(nowMs);
+  if (!userId) return currentView(nowMs, options);
 
   const resolved = await resolvePost(date, today, nowMs);
   if (resolved.mode !== 'practice' && (date !== today || resolved.mode !== 'daily' || !resolved.puzzle)) {
     const assembled = assemble(date, today, userId, resolved, await progressFor(date, userId, resolved));
-    return render(date, nowMs, userId, assembled, null);
+    return render(date, nowMs, userId, assembled, null, options);
   }
 
   if (resolved.mode === 'daily' && resolved.puzzle) {
@@ -374,8 +388,16 @@ export async function guessView(guess: Guess, nowMs: number): Promise<GameView> 
     if (!token) return errorView('Still saving that guess. Try again.', nowMs, subreddit);
     try {
       const existing = await readProgress(date, userId);
-      return applyRound(date, nowMs, userId, resolved, resolved.puzzle, existing, guess, (progress) =>
-        writeProgress(date, userId, progress),
+      return applyRound(
+        date,
+        nowMs,
+        userId,
+        resolved,
+        resolved.puzzle,
+        existing,
+        guess,
+        (progress) => writeProgress(date, userId, progress),
+        options,
       );
     } finally {
       await releaseLock(KEYS.playLock(date, userId), token);
@@ -384,34 +406,43 @@ export async function guessView(guess: Guess, nowMs: number): Promise<GameView> 
 
   if (resolved.mode !== 'practice') {
     const assembled = assemble(date, today, userId, resolved, await progressFor(date, userId, resolved));
-    return render(date, nowMs, userId, assembled, null);
+    return render(date, nowMs, userId, assembled, null, options);
   }
 
   const token = await acquireLock(KEYS.practiceLock(date, userId), 15_000);
   if (!token) return errorView('Still saving that guess. Try again.', nowMs, subreddit);
   try {
     const existing = await readPractice(date, userId);
-    return applyRound(date, nowMs, userId, resolved, practicePuzzleLoad(date), existing, guess, (progress) =>
-      writePractice(date, userId, progress),
+    return applyRound(
+      date,
+      nowMs,
+      userId,
+      resolved,
+      practicePuzzleLoad(date),
+      existing,
+      guess,
+      (progress) => writePractice(date, userId, progress),
+      options,
     );
   } finally {
     await releaseLock(KEYS.practiceLock(date, userId), token);
   }
 }
 
-export async function replayPractice(nowMs: number): Promise<GameView> {
+export async function replayPractice(nowMs: number, options: PlayViewOptions = {}): Promise<GameView> {
+  resetModeratorCache();
   const today = utcDateString(nowMs);
   const dated = await puzzleDate(nowMs);
   if (!dated.ok) return dateError(nowMs);
   const date = dated.date;
   const userId = isUserId(context.userId) ? context.userId : undefined;
-  if (!userId) return currentView(nowMs);
+  if (!userId) return currentView(nowMs, options);
   const resolved = await resolvePost(date, today, nowMs);
-  if (resolved.mode !== 'practice') return currentView(nowMs);
+  if (resolved.mode !== 'practice') return currentView(nowMs, options);
   try {
     await clearPractice(date, userId);
   } catch (error) {
     console.error('Could not reset a practice round', error instanceof Error ? error.message : 'unknown');
   }
-  return currentView(nowMs);
+  return currentView(nowMs, options);
 }
