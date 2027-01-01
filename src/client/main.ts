@@ -5,8 +5,9 @@ import { safeThumbnail } from '../game/select.ts';
 import { formatScore } from '../game/score.ts';
 import { EXPANDED_ENTRY, surfaceFor, type Surface, type SurfaceMode } from '../game/surface.ts';
 import { formatCountdown } from '../game/time.ts';
-import { isGameView, type GameView, type PublicCard } from '../game/view.ts';
+import { type GameView, type PublicCard } from '../game/view.ts';
 import { practiceCueIcon } from './cues.ts';
+import { fetchGameViewOnce, fetchGameViewWithRetry } from './fetchGame.ts';
 
 const root = required('#app');
 let timer = 0;
@@ -53,7 +54,7 @@ function followHostMode(): void {
 async function load(): Promise<void> {
   renderMessage('Loading the puzzle…');
   try {
-    render(await postJson('/api/state', { mode }), false);
+    render(await fetchGameViewWithRetry('/api/state', { mode }), false);
   } catch {
     renderMessage('Could not load the game. Try again in a minute.');
     root.append(button('Refresh', () => void load(), 'secondary'));
@@ -66,7 +67,7 @@ async function guess(choice: 'higher' | 'lower'): Promise<void> {
   const actions = root.querySelectorAll('button');
   for (const node of actions) node.disabled = true;
   try {
-    render(await postJson('/api/guess', { choice, mode }), true);
+    render(await fetchGameViewOnce('/api/guess', { choice, mode }), true);
   } catch {
     renderMessage('Could not save that guess. Try again in a minute.');
     root.append(button('Refresh', () => void load(), 'secondary'));
@@ -81,7 +82,7 @@ async function replay(): Promise<void> {
   const actions = root.querySelectorAll('button');
   for (const node of actions) node.disabled = true;
   try {
-    render(await postJson('/api/practice/replay', { mode }), false);
+    render(await fetchGameViewOnce('/api/practice/replay', { mode }), false);
   } catch {
     renderMessage('Could not start another practice round. Try again in a minute.');
     root.append(button('Refresh', () => void load(), 'secondary'));
@@ -96,17 +97,6 @@ function openExpanded(event: MouseEvent): void {
   } catch (error) {
     console.error('Could not open the full view', error);
   }
-}
-
-async function postJson(path: string, body: unknown): Promise<GameView> {
-  const response = await fetch(path, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  });
-  const payload: unknown = await response.json();
-  if (!isGameView(payload)) throw new Error('unexpected response');
-  return payload;
 }
 
 function render(view: GameView, announce: boolean): void {
@@ -181,6 +171,15 @@ function render(view: GameView, announce: boolean): void {
     const replayButton = button('Play again', () => void replay(), surface.showGuessButtons ? 'secondary' : undefined);
     replayButton.classList.add('wide');
     root.append(replayButton);
+  }
+
+  if (surface.showTodayPost && view.todayPostUrl) {
+    const block = document.createElement('div');
+    block.className = 'today-post';
+    const openToday = button("Open today's post", () => openTodayPost(view.todayPostUrl), 'secondary');
+    openToday.classList.add('wide');
+    block.append(openToday, paragraph(view.todayPostUrl, 'muted today-url'));
+    root.append(block);
   }
 
   if (surface.showInstallLink) root.append(installLink());
@@ -328,6 +327,14 @@ function openInstallPage(status: HTMLElement): void {
   } catch {
     status.textContent = 'Could not open the install page. Copy the URL instead.';
     status.className = 'copy-status bad';
+  }
+}
+
+function openTodayPost(url: string): void {
+  try {
+    navigateTo(url);
+  } catch (error) {
+    console.error('Could not open today\'s post', error);
   }
 }
 

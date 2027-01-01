@@ -18,6 +18,7 @@ import {
   setCommunity,
   setListingFails,
   setPostReadFails,
+  setTodayPost,
   tiedPosts,
 } from './preview-fakes.mjs';
 
@@ -44,6 +45,7 @@ async function applyScenario(name) {
   redis.reset();
   setListingFails(false);
   setPostReadFails(false);
+  setTodayPost(null);
   control.delayMs = 0;
   control.failNext = false;
   context.userId = 't2_preview1';
@@ -70,7 +72,7 @@ async function applyScenario(name) {
     await redis.set(`puzzle:${date}:kind`, 'practice:0');
   }
 
-  if (name === 'older-real') {
+  if (name === 'older-real' || name === 'older-real-today') {
     const date = yesterdayUtc();
     const yesterdayMs = Date.parse(`${date}T12:00:00.000Z`);
     context.postData = { puzzleDate: date };
@@ -79,6 +81,21 @@ async function applyScenario(name) {
       throw new Error('older-real scenario did not build a real puzzle');
     }
     await guessView('higher', yesterdayMs + 1000);
+    if (name === 'older-real-today') {
+      const today = new Date().toISOString().slice(0, 10);
+      const saved = {
+        id: 't3_today1',
+        url: 'https://www.reddit.com/r/quietclub/comments/today1/higher_or_lower/',
+      };
+      await redis.set(`post:${today}`, JSON.stringify(saved));
+      setTodayPost({
+        id: saved.id,
+        date: today,
+        title: `Higher or Lower · ${today}`,
+        subredditName: 'quietclub',
+        permalink: '/r/quietclub/comments/today1/higher_or_lower/',
+      });
+    }
   }
 }
 
@@ -217,5 +234,5 @@ const server = createServer(async (req, res) => {
 await applyScenario('practice');
 server.listen(PORT, '127.0.0.1', () => {
   console.log(`Preview: http://127.0.0.1:${PORT}/`);
-  console.log('Scenarios: POST /preview/scenario {"name":"practice"|"practice-long-title"|"real"|"real-long-title"|"real-ties"|"logged-out"|"older-practice"|"older-real"}');
+  console.log('Scenarios: POST /preview/scenario {"name":"practice"|"practice-long-title"|"real"|"real-long-title"|"real-ties"|"logged-out"|"older-practice"|"older-real"|"older-real-today"}');
 });

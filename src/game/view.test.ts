@@ -77,6 +77,26 @@ describe('buildView', () => {
     const closed = buildView({ ...base, status: 'closed', progress: emptyProgress(), message: 'Closed' });
     assert.equal(closed.rounds.length, 0);
     assert.equal(JSON.stringify(closed).includes('1111'), false);
+    assert.equal(closed.todayPostUrl, '');
+    assert.equal(
+      buildView({
+        ...base,
+        status: 'closed',
+        progress: emptyProgress(),
+        message: 'Closed',
+        todayPostUrl: 'https://www.reddit.com/r/example/comments/today1/higher_or_lower/',
+      }).todayPostUrl,
+      'https://www.reddit.com/r/example/comments/today1/higher_or_lower/',
+    );
+    assert.equal(
+      buildView({
+        ...base,
+        status: 'ready',
+        progress: emptyProgress(),
+        todayPostUrl: 'https://www.reddit.com/r/example/comments/today1/higher_or_lower/',
+      }).todayPostUrl,
+      '',
+    );
     assert.match(notEnoughMessage(2), /2 posts qualified/);
     assert.match(notEnoughMessage(2), /all time/);
     assert.match(notEnoughMessage(2, '2026-12-09'), /puzzle on 2026-12-09/);

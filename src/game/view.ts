@@ -49,6 +49,8 @@ export type GameView = {
   showCountdown: boolean;
   /** True only after a finished round when the viewer moderates this subreddit. */
   showInstallLink: boolean;
+  /** Today's verified Higher or Lower post in this community. Empty when none. */
+  todayPostUrl: string;
 };
 
 export type ViewInput = {
@@ -67,6 +69,7 @@ export type ViewInput = {
   practice?: boolean;
   showCountdown?: boolean;
   showInstallLink?: boolean;
+  todayPostUrl?: string;
 };
 
 function card(post: PuzzlePost, showScore: boolean, practice: boolean): PublicCard {
@@ -127,6 +130,7 @@ export function buildView(input: ViewInput): GameView {
     practice,
     showCountdown: input.showCountdown !== false,
     showInstallLink: showRecap && input.showInstallLink === true,
+    todayPostUrl: input.status === 'closed' ? (input.todayPostUrl ?? '') : '',
   };
 }
 
@@ -184,6 +188,7 @@ export function isGameView(value: unknown): value is GameView {
     Array.isArray(record['results']) &&
     typeof record['practice'] === 'boolean' &&
     typeof record['showCountdown'] === 'boolean' &&
-    typeof record['showInstallLink'] === 'boolean'
+    typeof record['showInstallLink'] === 'boolean' &&
+    typeof record['todayPostUrl'] === 'string'
   );
 }

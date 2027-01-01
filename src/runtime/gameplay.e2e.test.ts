@@ -154,6 +154,22 @@ const timeframesRequested: string[] = [];
 let listingFails = false;
 let postReadFails = false;
 
+type DailyPost = {
+  id: string;
+  title: string;
+  subredditName: string;
+  permalink: string;
+  authorName: string;
+  removed: boolean;
+  spam: boolean;
+  removedByCategory: string | undefined;
+  postData: unknown;
+};
+
+let hangTodayPostRead = false;
+
+const dailyPosts = new Map<string, DailyPost>();
+
 const NAMES: Record<string, string> = {
   t2_alice1: 'alice',
   t2_bob22: 'bob',
@@ -187,9 +203,24 @@ const reddit = {
       },
     };
   },
-  async getPostById(): Promise<{ title: string }> {
+  async getPostById(id: string) {
+    if (hangTodayPostRead) return hang();
     if (postReadFails) throw new Error('post read down');
-    throw new Error('not used');
+    const daily = dailyPosts.get(id);
+    if (!daily) throw new Error('not used');
+    return {
+      id: daily.id,
+      title: daily.title,
+      subredditName: daily.subredditName,
+      permalink: daily.permalink,
+      authorName: daily.authorName,
+      removed: daily.removed,
+      spam: daily.spam,
+      removedByCategory: daily.removedByCategory,
+      async getPostData() {
+        return daily.postData;
+      },
+    };
   },
   async getUserById(id: string): Promise<{ username: string } | undefined> {
     const name = NAMES[id];
@@ -242,6 +273,8 @@ beforeEach(() => {
   timeframesRequested.length = 0;
   listingFails = false;
   postReadFails = false;
+  hangTodayPostRead = false;
+  dailyPosts.clear();
   moderatorListingFails = false;
   hangModeratorListing = false;
   hangUsernameLookup = false;
@@ -695,6 +728,7 @@ describe('older posts after the UTC day ends', () => {
     assert.match(later.message, /puzzle on 2026-12-09/);
     assert.equal(later.message.includes("today's"), false);
     assert.equal(later.message.includes('today’s'), false);
+    assert.equal(later.todayPostUrl, '');
 
     const guessed = await guessView('higher', DAY2 + 1000);
     assert.equal(guessed.practice, true);
@@ -742,6 +776,8 @@ describe('older posts after the UTC day ends', () => {
     assert.equal(closed.status, 'closed');
     assert.equal(closed.practice, false);
     assert.match(closed.message, /closed/);
+    assert.match(closed.message, /Check the community for today's Higher or Lower post/);
+    assert.equal(closed.todayPostUrl, '');
     assert.equal(closed.anchor, null);
     const guessed = await guessView('lower', DAY2 + 1000);
     assert.equal(guessed.status, 'closed');
@@ -762,10 +798,115 @@ describe('older posts after the UTC day ends', () => {
     assert.equal(closed.status, 'closed');
     assert.equal(closed.practice, false);
     assert.equal(closed.anchor, null);
+    assert.equal(closed.todayPostUrl, '');
+    assert.match(closed.message, /Check the community for today's Higher or Lower post/);
     const guessed = await guessView('higher', DAY2 + 1000);
     assert.equal(guessed.status, 'closed');
     assert.equal(guessed.practice, false);
     assert.equal(await redis.get('practice:2026-12-09:t2_alice1'), undefined);
+  });
+
+  it('points a closed older post at today\'s verified post without revealing today\'s puzzle', async () => {
+    asUser('t2_alice1');
+    await currentView(DAY1);
+    await guessView('higher', DAY1 + 1000);
+    const yesterday = await storedPuzzle('2026-12-09');
+    const todayUrl = 'https://www.reddit.com/r/ExampleSub/comments/today1/higher_or_lower/';
+    await redis.set(
+      'post:2026-12-10',
+      JSON.stringify({ id: 't3_today1', url: todayUrl }),
+    );
+    dailyPosts.set('t3_today1', {
+      id: 't3_today1',
+      title: 'Higher or Lower · 2026-12-10',
+      subredditName: 'ExampleSub',
+      permalink: '/r/ExampleSub/comments/today1/higher_or_lower/',
+      authorName: 'sub-higher-lower',
+      removed: false,
+      spam: false,
+      removedByCategory: undefined,
+      postData: { puzzleDate: '2026-12-10' },
+    });
+    await redis.set(
+      'puzzle:2026-12-10',
+      JSON.stringify({
+        date: '2026-12-10',
+        subreddit: 'ExampleSub',
+        posts: yesterday.posts.map((post, index) => ({
+          ...post,
+          title: `Today secret title ${index}`,
+          score: 9000 + index,
+        })),
+      }),
+    );
+
+    openPost('2026-12-09');
+    const closed = await currentView(DAY2);
+    assert.equal(closed.status, 'closed');
+    assert.equal(closed.todayPostUrl, todayUrl);
+    assert.match(closed.message, /Today's Higher or Lower post is ready/);
+    assert.equal(JSON.stringify(closed).includes('Today secret title'), false);
+    assert.equal(JSON.stringify(closed).includes('9000'), false);
+    assert.equal(closed.anchor, null);
+    const progress = JSON.parse((await redis.get('play:2026-12-09:t2_alice1')) ?? '') as { round: number };
+    assert.equal(progress.round, 1);
+    assert.equal(await redis.get('play:2026-12-10:t2_alice1'), undefined);
+  });
+
+  it('does not link a closed older post to a post from another community or another app', async () => {
+    asUser('t2_alice1');
+    await currentView(DAY1);
+    openPost('2026-12-09');
+    const todayUrl = 'https://www.reddit.com/r/ExampleSub/comments/today1/higher_or_lower/';
+    await redis.set('post:2026-12-10', JSON.stringify({ id: 't3_today1', url: todayUrl }));
+    dailyPosts.set('t3_today1', {
+      id: 't3_today1',
+      title: 'Higher or Lower · 2026-12-10',
+      subredditName: 'OtherSub',
+      permalink: '/r/OtherSub/comments/today1/higher_or_lower/',
+      authorName: 'sub-higher-lower',
+      removed: false,
+      spam: false,
+      removedByCategory: undefined,
+      postData: { puzzleDate: '2026-12-10' },
+    });
+    const otherCommunity = await currentView(DAY2);
+    assert.equal(otherCommunity.status, 'closed');
+    assert.equal(otherCommunity.todayPostUrl, '');
+    assert.match(otherCommunity.message, /Check the community for today's Higher or Lower post/);
+
+    dailyPosts.set('t3_today1', {
+      id: 't3_today1',
+      title: 'A community post · 2026-12-10',
+      subredditName: 'ExampleSub',
+      permalink: '/r/ExampleSub/comments/today1/higher_or_lower/',
+      authorName: 'someone',
+      removed: false,
+      spam: false,
+      removedByCategory: undefined,
+      postData: { puzzleDate: '2026-12-10' },
+    });
+    const otherApp = await currentView(DAY2);
+    assert.equal(otherApp.todayPostUrl, '');
+    assert.match(otherApp.message, /Check the community for today's Higher or Lower post/);
+  });
+
+  it('returns a closed older post quickly when today\'s post lookup never resolves', async () => {
+    asUser('t2_alice1');
+    await currentView(DAY1);
+    openPost('2026-12-09');
+    await redis.set(
+      'post:2026-12-10',
+      JSON.stringify({ id: 't3_today1', url: 'https://www.reddit.com/r/ExampleSub/comments/today1/higher_or_lower/' }),
+    );
+    hangTodayPostRead = true;
+    const started = Date.now();
+    const closed = await currentView(DAY2);
+    const elapsed = Date.now() - started;
+    assert.equal(closed.status, 'closed');
+    assert.equal(closed.todayPostUrl, '');
+    assert.match(closed.message, /Check the community for today's Higher or Lower post/);
+    assert.equal(elapsed < 2000, true);
   });
 
   it('shows an error, not practice, when a Redis or Reddit read fails', async () => {

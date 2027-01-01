@@ -143,6 +143,20 @@ describe('surfaceFor', () => {
     assert.equal(surfaceFor(moderatorView, 'expanded').showRecap, true);
   });
 
+  it('shows a today-post button on a closed older post when the server verified the URL', () => {
+    const view = buildView({
+      ...base,
+      status: 'closed',
+      progress: emptyProgress(),
+      message: "This puzzle has closed. Today's Higher or Lower post is ready.",
+      todayPostUrl: 'https://www.reddit.com/r/example/comments/today1/higher_or_lower/',
+    });
+    assert.equal(surfaceFor(view, 'inline').showTodayPost, true);
+    assert.equal(surfaceFor(view, 'expanded').showTodayPost, true);
+    assert.equal(surfaceFor(view, 'inline').notice, view.message);
+    assert.equal(surfaceFor(view, 'inline').showCards, false);
+  });
+
   it('uses the same finished summary when the puzzle has closed', () => {
     const view = buildView({
       ...base,
@@ -158,6 +172,8 @@ describe('surfaceFor', () => {
     assertInlineHidesLongContent(view);
     assert.equal(surfaceFor(view, 'expanded').showRecap, true);
     assert.equal(surfaceFor(view, 'expanded').showInstallLink, false);
+    assert.equal(surfaceFor(view, 'inline').notice, view.message);
+    assert.equal(surfaceFor(view, 'inline').showTodayPost, false);
     assert.equal(
       surfaceFor(
         buildView({
@@ -369,6 +385,18 @@ describe('inline entry contract', () => {
     assert.match(client, /Copy install link/);
     assert.match(client, /Open install page/);
     assert.match(client, /navigateTo\(INSTALL_PAGE_URL\)/);
+    assert.match(client, /Open today's post/);
+    assert.match(client, /showTodayPost/);
+    assert.match(client, /navigateTo\(url\)/);
+    assert.match(client, /fetchGameViewWithRetry/);
+    assert.match(client, /Loading the puzzle/);
+    assert.match(client, /Could not load the game/);
+    const fetchGame = readFileSync(new URL('src/client/fetchGame.ts', root), 'utf8');
+    assert.match(fetchGame, /CLIENT_FETCH_BUDGET_MS = 20_000/);
+    assert.match(fetchGame, /CLIENT_ATTEMPT_TIMEOUT_MS = 9_000/);
+    assert.match(fetchGame, /CLIENT_RETRY_BACKOFF_MS = 500/);
+    assert.match(fetchGame, /AbortController/);
+    assert.match(fetchGame, /response\.json\(\)/);
     assert.match(client, /mode/);
     assert.match(client, /\/api\/state/);
     assert.equal(client.includes('window.open'), false);

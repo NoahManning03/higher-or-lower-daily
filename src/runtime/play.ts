@@ -18,6 +18,7 @@ import { KEYS } from './keys.ts';
 import { acquireLock, releaseLock } from './lock.ts';
 import { currentUserModeratesThisSubreddit, resetModeratorCache } from './moderator.ts';
 import { loadPuzzle, readPuzzleKind, type PuzzleLoad } from './puzzle.ts';
+import { closedPostNote, todayAtResponse, verifiedTodayPostUrl } from './todayPost.ts';
 
 function expiresIn(seconds: number): Date {
   return new Date(Date.now() + seconds * 1000);
@@ -164,7 +165,7 @@ function assemble(
         puzzle,
         progress: null,
         streak,
-        message: 'This puzzle has closed. A new one starts at 00:00 UTC.',
+        message: 'This puzzle has closed.',
         practice: false,
         showCountdown: true,
       };
@@ -186,9 +187,7 @@ function assemble(
       puzzle,
       progress,
       streak,
-      message: finished
-        ? 'You finished this puzzle. A new one starts at 00:00 UTC.'
-        : 'This puzzle has closed. A new one starts at 00:00 UTC.',
+      message: finished ? 'You finished this puzzle.' : 'This puzzle has closed.',
       practice: false,
       showCountdown: true,
     };
@@ -248,13 +247,17 @@ async function render(
   const finished = assembled.progress?.completed === true && (assembled.status === 'done' || assembled.status === 'closed');
   const showInstallLink =
     finished && options.checkModerators !== false ? await currentUserModeratesThisSubreddit() : false;
+  const pointerToday = todayAtResponse(nowMs);
+  let todayPostUrl = assembled.status === 'closed' ? await verifiedTodayPostUrl(pointerToday) : '';
+  if (assembled.status === 'closed' && todayAtResponse(nowMs) !== pointerToday) todayPostUrl = '';
+  const message = assembled.status === 'closed' ? `${assembled.message} ${closedPostNote(todayPostUrl)}` : assembled.message;
   return buildView({
     status: assembled.status,
     puzzle: assembled.puzzle,
     progress: assembled.progress,
     streak,
     nowMs,
-    message: assembled.message,
+    message,
     leaderboard: board.rows,
     yourPlace: board.yourPlace,
     lastCorrect: last ? last.correct : null,
@@ -264,6 +267,7 @@ async function render(
     practice: assembled.practice,
     showCountdown: assembled.showCountdown,
     showInstallLink,
+    todayPostUrl,
   });
 }
 

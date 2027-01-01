@@ -13,6 +13,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const INLINE_HEIGHT = 360;
 const WIDTHS = [360, 700];
 const SCENARIOS = ['practice-long-title', 'real-long-title'];
+const CLOSED_SCENARIOS = ['older-real', 'older-real-today'];
 
 function chromePath() {
   const candidates = [
@@ -176,6 +177,24 @@ try {
         rows.push({ scenario: name, width, phase: 'mid-round', ...mid });
       }
     }
+    for (const name of CLOSED_SCENARIOS) {
+      for (const width of WIDTHS) {
+        await scenario(base, name);
+        await page.setViewport({ width, height: INLINE_HEIGHT, deviceScaleFactor: 1 });
+        await page.goto(`${base}/`, { waitUntil: 'networkidle0' });
+        await page.waitForSelector('h1');
+        const closed = await measure(page);
+        const problems = [];
+        if (closed.height > INLINE_HEIGHT) problems.push(`content height ${closed.height}`);
+        const openToday = closed.buttons.find((button) => button.text === "Open today's post");
+        if (name === 'older-real-today' && (!openToday || openToday.bottom > INLINE_HEIGHT)) {
+          problems.push(`Open today's post bottom ${openToday?.bottom ?? 'missing'}`);
+        }
+        if (name === 'older-real' && openToday) problems.push('unexpected today-post button');
+        if (problems.length) throw new Error(`${name} ${width}px: ${problems.join('; ')}`);
+        rows.push({ scenario: name, width, phase: 'closed', ...closed });
+      }
+    }
   } finally {
     await browser.close();
   }
@@ -189,6 +208,13 @@ try {
 for (const row of rows) {
   const higher = row.buttons.find((button) => button.text === 'Higher');
   const lower = row.buttons.find((button) => button.text === 'Lower');
+  if (row.phase === 'closed') {
+    const openToday = row.buttons.find((button) => button.text === "Open today's post");
+    console.log(
+      `${row.scenario} ${row.phase} ${row.width}px: content ${row.height}px, Open today's post ${openToday?.bottom ?? 'none'}`,
+    );
+    continue;
+  }
   console.log(
     `${row.scenario} ${row.phase} ${row.width}px: content ${row.height}px, Higher ${higher?.bottom}px, Lower ${lower?.bottom}px, title lines ${row.titles.map((title) => title.lines).join('/')}`,
   );

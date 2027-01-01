@@ -140,6 +140,24 @@ html.mode-inline .notice {
   -webkit-line-clamp: 4;
 }
 
+.today-post {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.today-url {
+  overflow-wrap: anywhere;
+  font-size: 12px;
+}
+
+html.mode-inline .today-url {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
 html.mode-inline .banner {
   -webkit-line-clamp: 2;
 }

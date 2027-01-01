@@ -66,6 +66,7 @@ export function tiedPosts() {
 let community = [];
 let listingFails = false;
 let postReadFails = false;
+let todayPost = null;
 
 export function setCommunity(posts) {
   community = posts;
@@ -79,6 +80,10 @@ export function setPostReadFails(value) {
   postReadFails = value;
 }
 
+export function setTodayPost(post) {
+  todayPost = post;
+}
+
 export const reddit = {
   getTopPosts() {
     return {
@@ -88,8 +93,23 @@ export const reddit = {
       },
     };
   },
-  async getPostById() {
+  async getPostById(id) {
     if (postReadFails) throw new Error('post read down');
+    if (todayPost && id === todayPost.id) {
+      return {
+        id: todayPost.id,
+        title: todayPost.title,
+        subredditName: todayPost.subredditName,
+        permalink: todayPost.permalink,
+        authorName: 'sub-higher-lower',
+        removed: false,
+        spam: false,
+        removedByCategory: undefined,
+        async getPostData() {
+          return { puzzleDate: todayPost.date };
+        },
+      };
+    }
     return { title: 'Higher or Lower · 2026-12-21' };
   },
   async getUserById(id) {

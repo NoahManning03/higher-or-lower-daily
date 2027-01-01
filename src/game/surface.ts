@@ -37,6 +37,8 @@ export type Surface = {
   showRecap: boolean;
   /** Moderator install URL, only after a finished round in expanded mode. */
   showInstallLink: boolean;
+  /** Open today's verified post from a closed older daily post. */
+  showTodayPost: boolean;
   showRounds: boolean;
   showLeaderboard: boolean;
   leaderboardNote: string;
@@ -74,6 +76,7 @@ export function surfaceFor(view: GameView, mode: SurfaceMode): Surface {
     resultLine: finished && inline ? resultLine(view) : '',
     showRecap: !inline && view.recap !== '',
     showInstallLink: !inline && view.showInstallLink,
+    showTodayPost: view.status === 'closed' && view.todayPostUrl !== '',
     showRounds: !inline && view.rounds.length > 0,
     showLeaderboard: !inline && hasBoard,
     leaderboardNote: !inline && playing && !hasBoard && !view.practice ? 'Today’s leaderboard appears after you finish.' : '',
@@ -108,6 +111,7 @@ function detailFor(view: GameView, mode: SurfaceMode, playing: boolean): string 
 }
 
 function inlineNotice(view: GameView, finished: boolean): string {
+  if (view.status === 'closed') return view.message;
   if (finished) return '';
   if (view.practice && view.status === 'login') return INLINE_PRACTICE_LOGIN;
   if (view.practice) return INLINE_PRACTICE;
