@@ -183,6 +183,15 @@ function render(view: GameView, announce: boolean): void {
     root.append(replayButton);
   }
 
+  if (surface.showTodayPost && view.todayPostUrl) {
+    const block = document.createElement('div');
+    block.className = 'today-post';
+    const openToday = button("Open today's post", () => openTodayPost(view.todayPostUrl), 'secondary');
+    openToday.classList.add('wide');
+    block.append(openToday, paragraph(view.todayPostUrl, 'muted today-url'));
+    root.append(block);
+  }
+
   if (surface.showInstallLink) root.append(installLink());
 
   if (surface.expandLabel) {
@@ -328,6 +337,14 @@ function openInstallPage(status: HTMLElement): void {
   } catch {
     status.textContent = 'Could not open the install page. Copy the URL instead.';
     status.className = 'copy-status bad';
+  }
+}
+
+function openTodayPost(url: string): void {
+  try {
+    navigateTo(url);
+  } catch (error) {
+    console.error('Could not open today\'s post', error);
   }
 }
 
