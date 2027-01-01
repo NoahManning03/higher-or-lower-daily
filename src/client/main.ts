@@ -5,16 +5,15 @@ import { safeThumbnail } from '../game/select.ts';
 import { formatScore } from '../game/score.ts';
 import { EXPANDED_ENTRY, surfaceFor, type Surface, type SurfaceMode } from '../game/surface.ts';
 import { formatCountdown } from '../game/time.ts';
-import { isGameView, type GameView, type PublicCard } from '../game/view.ts';
+import { type GameView, type PublicCard } from '../game/view.ts';
 import { practiceCueIcon } from './cues.ts';
+import { fetchGameViewOnce, fetchGameViewWithRetry } from './fetchGame.ts';
 
 const root = required('#app');
 let timer = 0;
 let busy = false;
 let mode: SurfaceMode = readMode();
 let latest: GameView | null = null;
-/** Give up on a hung /api request so the post does not stay on Loading forever. */
-const CLIENT_FETCH_TIMEOUT_MS = 8000;
 
 applyMode(mode);
 addWebViewModeListener(() => followHostMode());
@@ -55,7 +54,7 @@ function followHostMode(): void {
 async function load(): Promise<void> {
   renderMessage('Loading the puzzle…');
   try {
-    render(await postJson('/api/state', { mode }), false);
+    render(await fetchGameViewWithRetry('/api/state', { mode }), false);
   } catch {
     renderMessage('Could not load the game. Try again in a minute.');
     root.append(button('Refresh', () => void load(), 'secondary'));
@@ -68,7 +67,7 @@ async function guess(choice: 'higher' | 'lower'): Promise<void> {
   const actions = root.querySelectorAll('button');
   for (const node of actions) node.disabled = true;
   try {
-    render(await postJson('/api/guess', { choice, mode }), true);
+    render(await fetchGameViewOnce('/api/guess', { choice, mode }), true);
   } catch {
     renderMessage('Could not save that guess. Try again in a minute.');
     root.append(button('Refresh', () => void load(), 'secondary'));
@@ -83,7 +82,7 @@ async function replay(): Promise<void> {
   const actions = root.querySelectorAll('button');
   for (const node of actions) node.disabled = true;
   try {
-    render(await postJson('/api/practice/replay', { mode }), false);
+    render(await fetchGameViewOnce('/api/practice/replay', { mode }), false);
   } catch {
     renderMessage('Could not start another practice round. Try again in a minute.');
     root.append(button('Refresh', () => void load(), 'secondary'));
@@ -97,24 +96,6 @@ function openExpanded(event: MouseEvent): void {
     requestExpandedMode(event, EXPANDED_ENTRY, { title: 'Higher or Lower' });
   } catch (error) {
     console.error('Could not open the full view', error);
-  }
-}
-
-async function postJson(path: string, body: unknown): Promise<GameView> {
-  const controller = new AbortController();
-  const timeoutId = window.setTimeout(() => controller.abort(), CLIENT_FETCH_TIMEOUT_MS);
-  try {
-    const response = await fetch(path, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-      signal: controller.signal,
-    });
-    const payload: unknown = await response.json();
-    if (!isGameView(payload)) throw new Error('unexpected response');
-    return payload;
-  } finally {
-    window.clearTimeout(timeoutId);
   }
 }
 

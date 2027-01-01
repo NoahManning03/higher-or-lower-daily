@@ -13,7 +13,7 @@ export const TODAY_POST_CHECK_TIMEOUT_MS = 1000;
 /** A live request that crosses midnight UTC should look up the new day's post. */
 const LIVE_REQUEST_WINDOW_MS = 2 * 60 * 1000;
 
-const APP_AUTHORS = ['higher-or-lower', 'sub-higher-lower'];
+const APP_AUTHORS = ['sub-higher-lower'];
 
 /**
  * UTC date to use for the today-post pointer. A live request uses the wall

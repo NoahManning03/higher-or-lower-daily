@@ -388,9 +388,15 @@ describe('inline entry contract', () => {
     assert.match(client, /Open today's post/);
     assert.match(client, /showTodayPost/);
     assert.match(client, /navigateTo\(url\)/);
-    assert.match(client, /CLIENT_FETCH_TIMEOUT_MS = 8000/);
-    assert.match(client, /AbortController/);
+    assert.match(client, /fetchGameViewWithRetry/);
+    assert.match(client, /Loading the puzzle/);
     assert.match(client, /Could not load the game/);
+    const fetchGame = readFileSync(new URL('src/client/fetchGame.ts', root), 'utf8');
+    assert.match(fetchGame, /CLIENT_FETCH_BUDGET_MS = 20_000/);
+    assert.match(fetchGame, /CLIENT_ATTEMPT_TIMEOUT_MS = 9_000/);
+    assert.match(fetchGame, /CLIENT_RETRY_BACKOFF_MS = 500/);
+    assert.match(fetchGame, /AbortController/);
+    assert.match(fetchGame, /response\.json\(\)/);
     assert.match(client, /mode/);
     assert.match(client, /\/api\/state/);
     assert.equal(client.includes('window.open'), false);

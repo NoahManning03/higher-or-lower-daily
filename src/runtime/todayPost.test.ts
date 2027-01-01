@@ -176,6 +176,8 @@ describe('verifiedTodayPostUrl', () => {
   it('rejects a post whose author is not this app', async () => {
     if (post) post.authorName = 'someone';
     assert.equal(await verifiedTodayPostUrl('2026-12-10'), '');
+    if (post) post.authorName = 'higher-or-lower';
+    assert.equal(await verifiedTodayPostUrl('2026-12-10'), '');
   });
 
   it('returns empty when today has no saved post or the read fails', async () => {
