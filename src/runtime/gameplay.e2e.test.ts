@@ -159,10 +159,14 @@ type DailyPost = {
   title: string;
   subredditName: string;
   permalink: string;
+  authorName: string;
   removed: boolean;
   spam: boolean;
+  removedByCategory: string | undefined;
   postData: unknown;
 };
+
+let hangTodayPostRead = false;
 
 const dailyPosts = new Map<string, DailyPost>();
 
@@ -200,15 +204,19 @@ const reddit = {
     };
   },
   async getPostById(id: string) {
+    if (hangTodayPostRead) return hang();
     if (postReadFails) throw new Error('post read down');
     const daily = dailyPosts.get(id);
     if (!daily) throw new Error('not used');
     return {
+      id: daily.id,
       title: daily.title,
       subredditName: daily.subredditName,
       permalink: daily.permalink,
+      authorName: daily.authorName,
       removed: daily.removed,
       spam: daily.spam,
+      removedByCategory: daily.removedByCategory,
       async getPostData() {
         return daily.postData;
       },
@@ -265,6 +273,7 @@ beforeEach(() => {
   timeframesRequested.length = 0;
   listingFails = false;
   postReadFails = false;
+  hangTodayPostRead = false;
   dailyPosts.clear();
   moderatorListingFails = false;
   hangModeratorListing = false;
@@ -812,8 +821,10 @@ describe('older posts after the UTC day ends', () => {
       title: 'Higher or Lower · 2026-12-10',
       subredditName: 'ExampleSub',
       permalink: '/r/ExampleSub/comments/today1/higher_or_lower/',
+      authorName: 'sub-higher-lower',
       removed: false,
       spam: false,
+      removedByCategory: undefined,
       postData: { puzzleDate: '2026-12-10' },
     });
     await redis.set(
@@ -853,8 +864,10 @@ describe('older posts after the UTC day ends', () => {
       title: 'Higher or Lower · 2026-12-10',
       subredditName: 'OtherSub',
       permalink: '/r/OtherSub/comments/today1/higher_or_lower/',
+      authorName: 'sub-higher-lower',
       removed: false,
       spam: false,
+      removedByCategory: undefined,
       postData: { puzzleDate: '2026-12-10' },
     });
     const otherCommunity = await currentView(DAY2);
@@ -867,13 +880,33 @@ describe('older posts after the UTC day ends', () => {
       title: 'A community post · 2026-12-10',
       subredditName: 'ExampleSub',
       permalink: '/r/ExampleSub/comments/today1/higher_or_lower/',
+      authorName: 'someone',
       removed: false,
       spam: false,
+      removedByCategory: undefined,
       postData: { puzzleDate: '2026-12-10' },
     });
     const otherApp = await currentView(DAY2);
     assert.equal(otherApp.todayPostUrl, '');
     assert.match(otherApp.message, /Check the community for today's Higher or Lower post/);
+  });
+
+  it('returns a closed older post quickly when today\'s post lookup never resolves', async () => {
+    asUser('t2_alice1');
+    await currentView(DAY1);
+    openPost('2026-12-09');
+    await redis.set(
+      'post:2026-12-10',
+      JSON.stringify({ id: 't3_today1', url: 'https://www.reddit.com/r/ExampleSub/comments/today1/higher_or_lower/' }),
+    );
+    hangTodayPostRead = true;
+    const started = Date.now();
+    const closed = await currentView(DAY2);
+    const elapsed = Date.now() - started;
+    assert.equal(closed.status, 'closed');
+    assert.equal(closed.todayPostUrl, '');
+    assert.match(closed.message, /Check the community for today's Higher or Lower post/);
+    assert.equal(elapsed < 2000, true);
   });
 
   it('shows an error, not practice, when a Redis or Reddit read fails', async () => {

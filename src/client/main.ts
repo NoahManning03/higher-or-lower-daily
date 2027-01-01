@@ -13,6 +13,8 @@ let timer = 0;
 let busy = false;
 let mode: SurfaceMode = readMode();
 let latest: GameView | null = null;
+/** Give up on a hung /api request so the post does not stay on Loading forever. */
+const CLIENT_FETCH_TIMEOUT_MS = 8000;
 
 applyMode(mode);
 addWebViewModeListener(() => followHostMode());
@@ -99,14 +101,21 @@ function openExpanded(event: MouseEvent): void {
 }
 
 async function postJson(path: string, body: unknown): Promise<GameView> {
-  const response = await fetch(path, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  });
-  const payload: unknown = await response.json();
-  if (!isGameView(payload)) throw new Error('unexpected response');
-  return payload;
+  const controller = new AbortController();
+  const timeoutId = window.setTimeout(() => controller.abort(), CLIENT_FETCH_TIMEOUT_MS);
+  try {
+    const response = await fetch(path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+      signal: controller.signal,
+    });
+    const payload: unknown = await response.json();
+    if (!isGameView(payload)) throw new Error('unexpected response');
+    return payload;
+  } finally {
+    window.clearTimeout(timeoutId);
+  }
 }
 
 function render(view: GameView, announce: boolean): void {

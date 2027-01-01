@@ -18,7 +18,7 @@ import { KEYS } from './keys.ts';
 import { acquireLock, releaseLock } from './lock.ts';
 import { currentUserModeratesThisSubreddit, resetModeratorCache } from './moderator.ts';
 import { loadPuzzle, readPuzzleKind, type PuzzleLoad } from './puzzle.ts';
-import { closedPostNote, verifiedTodayPostUrl } from './todayPost.ts';
+import { closedPostNote, todayAtResponse, verifiedTodayPostUrl } from './todayPost.ts';
 
 function expiresIn(seconds: number): Date {
   return new Date(Date.now() + seconds * 1000);
@@ -247,8 +247,9 @@ async function render(
   const finished = assembled.progress?.completed === true && (assembled.status === 'done' || assembled.status === 'closed');
   const showInstallLink =
     finished && options.checkModerators !== false ? await currentUserModeratesThisSubreddit() : false;
-  const today = utcDateString(nowMs);
-  const todayPostUrl = assembled.status === 'closed' ? await verifiedTodayPostUrl(today) : '';
+  const pointerToday = todayAtResponse(nowMs);
+  let todayPostUrl = assembled.status === 'closed' ? await verifiedTodayPostUrl(pointerToday) : '';
+  if (assembled.status === 'closed' && todayAtResponse(nowMs) !== pointerToday) todayPostUrl = '';
   const message = assembled.status === 'closed' ? `${assembled.message} ${closedPostNote(todayPostUrl)}` : assembled.message;
   return buildView({
     status: assembled.status,

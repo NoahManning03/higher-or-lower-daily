@@ -97,11 +97,14 @@ export const reddit = {
     if (postReadFails) throw new Error('post read down');
     if (todayPost && id === todayPost.id) {
       return {
+        id: todayPost.id,
         title: todayPost.title,
         subredditName: todayPost.subredditName,
         permalink: todayPost.permalink,
+        authorName: 'sub-higher-lower',
         removed: false,
         spam: false,
+        removedByCategory: undefined,
         async getPostData() {
           return { puzzleDate: todayPost.date };
         },

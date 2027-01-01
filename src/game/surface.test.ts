@@ -388,6 +388,9 @@ describe('inline entry contract', () => {
     assert.match(client, /Open today's post/);
     assert.match(client, /showTodayPost/);
     assert.match(client, /navigateTo\(url\)/);
+    assert.match(client, /CLIENT_FETCH_TIMEOUT_MS = 8000/);
+    assert.match(client, /AbortController/);
+    assert.match(client, /Could not load the game/);
     assert.match(client, /mode/);
     assert.match(client, /\/api\/state/);
     assert.equal(client.includes('window.open'), false);
